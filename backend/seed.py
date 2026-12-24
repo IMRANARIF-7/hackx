@@ -144,7 +144,7 @@ def seed_scenario_2(db: Database, tomorrow: str) -> None:
         "job_type": "plumbing",
         "date": tomorrow, "start_time": "10:00", "end_time": "11:00",
         "offer": 600, "max_fee": 700, "skill_level": "skilled", "hours": 1,
-        "num_workers": 1, "hardship": [], "tools_provided": 0, "urgency": "normal",
+        "num_workers": 1, "hardship": [], "tools_provided": 1, "urgency": "normal",
         "min_rating": 4.5,
         "area": "DHA Phase 6", **_coords("DHA Phase 6"),
     })
