@@ -32,7 +32,7 @@ MAX_RETRIES = 1
 DEFAULT_MAX_TOKENS = 1024
 MAX_AGENT_TURNS = 6
 
-MESSAGE_TYPES = ["work_request", "job_request", "offer", "counter", "accept", "decline", "ask_human"]
+MESSAGE_TYPES = ["work_request", "job_request", "offer", "counter", "accept", "decline", "decision", "ask_human"]
 
 log = logging.getLogger(__name__)
 
@@ -183,8 +183,10 @@ RESPOND_TOOL: dict[str, Any] = {
                      "description": "One or two sentences to the other agent, in plain English."},
             "reasons": {"type": "array", "items": {"type": "string"},
                         "description": "Short private reasons for this decision (for the log)."},
+            "standby_job_id": {"type": ["string", "null"],
+                               "description": "For a decision only: the second-best option's id, else null."},
         },
-        "required": ["type", "price", "job_id", "text", "reasons"],
+        "required": ["type", "price", "job_id", "text", "reasons", "standby_job_id"],
         "additionalProperties": False,
     },
 }
@@ -259,6 +261,7 @@ def _validate_response(data: Any) -> dict[str, Any] | None:
         "job_id": data.get("job_id") or None,
         "text": str(data.get("text") or "").strip(),
         "reasons": [str(r) for r in reasons if str(r).strip()],
+        "standby_job_id": data.get("standby_job_id") or None,
     }
 
 

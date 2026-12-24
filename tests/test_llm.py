@@ -123,7 +123,8 @@ def test_run_agent_calls_info_tool_then_respond(monkeypatch: pytest.MonkeyPatch)
     ])
     result = run_agent("system", {"job_id": "job_B"}, default_info_tools())
     assert result == {"type": "offer", "price": 680.0, "job_id": "job_B",
-                      "text": "Aslam can help from 14:00 for Rs 680.", "reasons": ["above fair min"]}
+                      "text": "Aslam can help from 14:00 for Rs 680.", "reasons": ["above fair min"],
+                      "standby_job_id": None}
 
     assert len(fake.calls) == 2
     first = fake.calls[0]
