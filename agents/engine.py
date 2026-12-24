@@ -545,6 +545,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--demo", choices=["worker", "job"], required=True)
     parser.add_argument("--db", default=None, help="SQLite path (default: POORI_DB or poori_dihari.db)")
     parser.add_argument("--no-llm", action="store_true", help="Force rule-based agents")
+    parser.add_argument("--no-cache", action="store_true", help="Do not save the run to demo/cached_runs")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING)
 
@@ -554,6 +555,8 @@ def main(argv: list[str] | None = None) -> None:
     target = "aslam" if args.demo == "worker" else "job_D"
     run_id = run_negotiation(args.demo, target, db=db, agent=agent, use_llm=use_llm)
     print_run(db, run_id)
+    if (db.get_run(run_id) or {}).get("status") == "done" and not args.no_cache:
+        print(f"cached run saved to {save_cached_run(db, run_id, args.demo)}")
 
 
 if __name__ == "__main__":
