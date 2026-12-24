@@ -7,7 +7,7 @@ A non-profit platform that gets daily-wage workers in Lahore a full day of fairl
 This repo is the backend only (FastAPI). The mobile app is built separately and only talks to the API.
 
 ## Tech
-Python 3.11, FastAPI, SQLite, anthropic SDK, model "claude-sonnet-5-5", pytest, rich (for CLI output). API key in .env as ANTHROPIC_API_KEY (load with python-dotenv). Never hard-code or commit it.
+Python 3.12, FastAPI, SQLite, anthropic SDK, model "claude-sonnet-5-5", pytest, rich (for CLI output). API key in .env as ANTHROPIC_API_KEY (load with python-dotenv). Never hard-code or commit it.
 
 ## Structure
 backend/: main.py (API), db.py, seed.py, fair_pay.py, matching.py, notifications.py
