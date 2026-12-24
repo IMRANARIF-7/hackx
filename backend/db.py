@@ -429,6 +429,14 @@ class Database:
                 "SELECT * FROM agent_log WHERE run_id = ? ORDER BY created_at, rowid",
                 (run_id,),
             ).fetchall()
+        elif viewer.startswith("worker:"):
+            rows = self.conn.execute(
+                'SELECT * FROM agent_log WHERE run_id = ? AND ("from" = ? OR "to" = ? OR '
+                '("from" = \'referee\' AND job_id IS NOT NULL AND job_id IN ('
+                '  SELECT DISTINCT job_id FROM agent_log WHERE run_id = ? AND ("from" = ? OR "to" = ?)))) '
+                "ORDER BY created_at, rowid",
+                (run_id, viewer, viewer, run_id, viewer, viewer),
+            ).fetchall()
         else:
             rows = self.conn.execute(
                 'SELECT * FROM agent_log WHERE run_id = ? AND ("from" = ? OR "to" = ?) '

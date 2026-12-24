@@ -152,11 +152,13 @@ def rule_based_turn(customer: Row, job: Row, conversation: Sequence[Row], option
     floor = max(offer, fair_min)
 
     if stage == "request":
+        opening = min(floor, max_fee)
         text = (f"Hello, this is {name}'s agent. We need {job['description']} in {job['area']} on "
                 f"{job.get('date')} at {job.get('start_time')} ({job['hours']:g} hrs). "
-                f"We are offering Rs {offer}. Is {option.get('worker_name', 'the worker')} available?")
-        return {"type": "job_request", "price": float(offer), "job_id": option["option_id"], "text": text,
-                "reasons": ["opening at the customer's offer"], "standby_job_id": None}
+                f"We are offering Rs {opening}. Is {option.get('worker_name', 'the worker')} available?")
+        return {"type": "job_request", "price": float(opening), "job_id": option["option_id"], "text": text,
+                "reasons": ["opening at the customer's offer, lifted to the fair minimum if needed"],
+                "standby_job_id": None}
 
     price = option.get("last_price")
     if price is None:
