@@ -2,14 +2,19 @@
 
 The LLM agents propose; the referee decides. It enforces the fair minimum
 (rule 2), blocks slot clashes and "won't do" jobs (rules 6 and 9), computes
-the deal zone and settles it (price rules), and owns the slot locks in the
-schedule table.
+the deal zone and settles it (price rules), owns the slot locks in the
+schedule table, and screens job posts for safety before they may enter
+negotiation. The safety screen is the one place the referee asks Claude,
+and even there a keyword check decides when Claude is unavailable.
 """
 
 from __future__ import annotations
 
 from typing import Any, Mapping
 
+import re
+
+from agents.llm import ask_claude_json
 from backend.db import Database
 from backend.fair_pay import fair_min, round_up_to_10, worker_job_range
 from backend.matching import distance_km
@@ -222,6 +227,105 @@ def confirm_slot(db: Database, deal_id: str) -> int:
     )
     db.conn.commit()
     return cur.rowcount
+
+
+# --- job safety screen --------------------------------------------------------
+
+# (pattern, reason) pairs for the rule-based fallback. Case-insensitive.
+SUSPICIOUS_PATTERNS: list[tuple[str, str]] = [
+    (r"\b(come|arrive|work)\s+alone\b", "asks the worker to come alone"),
+    (r"\balone\b.*\b(night|late|midnight)\b|\b(night|late|midnight)\b.*\balone\b",
+     "asks the worker to be alone at night"),
+    (r"\bpay(ment)?\s+(you\s+)?(later|afterwards|next\s+(week|month))\b|\bpaid\s+later\b",
+     "payment is deferred instead of paid on the day"),
+    (r"\b(cnic|nic\s*number|id\s*card|identity\s*card|passport|shanakhti)\b",
+     "asks for ID card details"),
+    (r"\b(registration|security|joining)\s+fee\b|\b(pay|send|deposit)\b.{0,30}\b(upfront|in\s+advance|first)\b"
+     r"|\badvance\b.{0,20}\b(fee|payment|money|deposit)\b|\bsend\s+(money|rs\.?\s*\d+)\b",
+     "asks the worker for money upfront"),
+    (r"\b(bank\s+(account|details)|account\s+number|otp|atm\s+pin|easypaisa\s+pin|jazzcash\s+pin)\b",
+     "asks for bank or payment credentials"),
+    (r"\b(live|main|high\s+voltage)\s+(wire|wires|line|cable|electric)\b"
+     r"|\bno\s+(electrician|safety|harness|helmet|training|experience)\s+(needed|required|necessary)\b"
+     r"|\bclimb\b.{0,20}\b(pole|tower|roof)\b.{0,30}\b(no|without)\b",
+     "dangerous work without the right skill or safety gear"),
+    (r"\b(don'?t|do\s+not)\s+tell\s+anyone\b|\bkeep\s+(it|this)\s+(secret|quiet)\b|\bsecret(ly)?\b",
+     "asks the worker to keep the job secret"),
+    (r"\bbring\s+(your\s+)?(phone|sim|password)\b|\bhand\s+over\s+(your\s+)?(phone|cnic)\b",
+     "asks for the worker's phone or SIM"),
+]
+
+SAFETY_SYSTEM_PROMPT = """You screen job posts for a non-profit platform that finds daily-wage work
+for labourers in Lahore. Flag a post as unsafe or suspicious when it, for example:
+- asks the worker to come alone, at night, or to an unknown private place
+- promises to pay later rather than on the day
+- asks for ID card (CNIC) numbers, passport, bank details, OTPs or PINs
+- asks the worker to pay money upfront (fees, deposits, registration)
+- describes clearly dangerous work (live wiring, heights, gas) without the right skill or safety gear
+- asks for secrecy, or anything that looks like trafficking, fraud or exploitation
+Ordinary jobs (painting, plumbing, loading, cleaning, gardening, cooking) with a
+clear time, place and pay on the day are safe.
+Reply with only a JSON object: {"flag": true|false, "reason": "<one short sentence>"}."""
+
+
+def keyword_safety_check(job_text: str) -> dict[str, Any]:
+    """Rule-based safety screen. Returns ``{"flag", "reason", "source"}``."""
+    text = re.sub(r"\s+", " ", job_text.lower())
+    hits = [reason for pattern, reason in SUSPICIOUS_PATTERNS
+            if re.search(pattern, text, flags=re.IGNORECASE)]
+    if hits:
+        return {"flag": True, "reason": "Post " + "; ".join(dict.fromkeys(hits)), "source": "keywords"}
+    return {"flag": False, "reason": "No suspicious signs found", "source": "keywords"}
+
+
+def check_job_safety(job_text: str, use_llm: bool = True) -> dict[str, Any]:
+    """Flag unsafe or suspicious job posts. Returns ``{"flag", "reason", "source"}``.
+
+    A keyword hit always flags the post (code decides). Otherwise Claude is
+    asked, with the 20 s timeout and 1 retry from ``agents.llm``; if Claude
+    is unavailable or answers badly, the keyword verdict stands.
+    """
+    text = (job_text or "").strip()
+    if not text:
+        return {"flag": True, "reason": "Empty job description", "source": "keywords"}
+
+    verdict = keyword_safety_check(text)
+    if verdict["flag"] or not use_llm:
+        return verdict
+
+    answer = ask_claude_json(SAFETY_SYSTEM_PROMPT, f"Job post:\n{text}", max_tokens=200)
+    if answer is None or not isinstance(answer.get("flag"), bool):
+        return verdict
+    reason = str(answer.get("reason") or "").strip() or (
+        "Flagged by safety review" if answer["flag"] else "No suspicious signs found")
+    return {"flag": answer["flag"], "reason": reason[:300], "source": "claude"}
+
+
+def job_text_for_safety(job: Row) -> str:
+    """The text of a job row that the safety screen reads."""
+    return " ".join(str(job.get(k) or "") for k in ("description", "job_type", "area")).strip()
+
+
+def screen_job(db: Database, job: Row, run_id: str, use_llm: bool = True) -> dict[str, Any]:
+    """Run the safety screen on a job before it may enter negotiation.
+
+    A flagged job is set to status ``held`` and a ``system`` message is
+    written to agent_log saying it is held for NGO review. Returns the
+    verdict with an added ``"held"`` boolean.
+    """
+    verdict = check_job_safety(job_text_for_safety(job), use_llm=use_llm)
+    if verdict["flag"]:
+        db.update_job(job["id"], status="held")
+        db.log_message({
+            "run_id": run_id,
+            "from": "referee",
+            "to": f"customer:{job['customer_id']}",
+            "type": "system",
+            "job_id": job["id"],
+            "status": "blocked",
+            "text": f"Job {job['id']} held for NGO review: {verdict['reason']}. It will not be sent to workers.",
+        })
+    return {**verdict, "held": verdict["flag"]}
 
 
 def _rs(price: float) -> str:
