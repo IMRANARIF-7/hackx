@@ -207,9 +207,11 @@ class Database:
 
     def __init__(self, path: str | None = None) -> None:
         self.path = path or DEFAULT_DB_PATH
-        self.conn = sqlite3.connect(self.path, check_same_thread=False)
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        if self.path != ":memory:":
+            self.conn.execute("PRAGMA journal_mode = WAL")
 
     # ----- lifecycle -------------------------------------------------------
 

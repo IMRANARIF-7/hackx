@@ -17,10 +17,13 @@ CLI::
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import time
 import traceback
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from agents import referee
@@ -389,6 +392,29 @@ class Negotiation:
         return self.decide("customer", None, customer, job)
 
 
+    def execute(self, target_id: str) -> str:
+        """Run the whole negotiation; mark the run done or failed. Never raises."""
+        try:
+            summary = self.run_worker_mode(target_id) if self.mode == "worker" else self.run_job_mode(target_id)
+            self.db.finish_run(self.run_id, "done", summary)
+        except Exception as exc:  # noqa: BLE001 - the demo must never crash
+            log.error("run %s failed: %s\n%s", self.run_id, exc, traceback.format_exc())
+            self.system("all", f"Run failed: {type(exc).__name__}: {exc}")
+            self.db.finish_run(self.run_id, "failed", {"error": str(exc)})
+        return self.run_id
+
+
+def prepare_negotiation(
+    mode: str,
+    target_id: str,
+    db: Database | None = None,
+    agent: AgentFn = run_agent,
+    use_llm: bool | None = None,
+) -> Negotiation:
+    """Create the run row now (so callers have a run_id) without negotiating yet."""
+    return Negotiation(db or get_db(), mode, target_id, agent=agent, use_llm=use_llm)
+
+
 def run_negotiation(
     mode: str,
     target_id: str,
@@ -402,16 +428,79 @@ def run_negotiation(
     (a customer's job post). ``agent`` and ``use_llm`` are injectable so
     tests and offline demos never call the API.
     """
-    db = db or get_db()
-    neg = Negotiation(db, mode, target_id, agent=agent, use_llm=use_llm)
-    try:
-        summary = neg.run_worker_mode(target_id) if mode == "worker" else neg.run_job_mode(target_id)
-        db.finish_run(neg.run_id, "done", summary)
-    except Exception as exc:  # noqa: BLE001 - the demo must never crash
-        log.error("run %s failed: %s\n%s", neg.run_id, exc, traceback.format_exc())
-        neg.system("all", f"Run failed: {type(exc).__name__}: {exc}")
-        db.finish_run(neg.run_id, "failed", {"error": str(exc)})
-    return neg.run_id
+    return prepare_negotiation(mode, target_id, db, agent, use_llm).execute(target_id)
+
+
+# --- cached runs (offline demo mode) ----------------------------------------------------
+
+CACHE_DIR = Path(__file__).resolve().parents[1] / "demo" / "cached_runs"
+
+
+def save_cached_run(db: Database, run_id: str, mode: str, path: Path | None = None) -> Path:
+    """Save a finished run's messages, deals and notifications to demo/cached_runs/{mode}.json."""
+    run = db.get_run(run_id) or {}
+    deals = db.list_deals(run_id=run_id)
+    deal_ids = {d["id"] for d in deals}
+    payload = {
+        "mode": mode, "run": run, "messages": db.get_log(run_id), "deals": deals,
+        "notifications": [n for n in db.list_notifications() if n.get("deal_id") in deal_ids],
+        "saved_at": now_iso(),
+    }
+    target = path or CACHE_DIR / f"{mode}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    return target
+
+
+def replay_cached_run(db: Database, mode: str, run_id: str, path: Path | None = None,
+                      speed: float = 1.0, max_gap: float = 3.0) -> str:
+    """Replay a cached run into agent_log under ``run_id`` with the original timing.
+
+    Deals and notifications are recreated with fresh ids so the confirm flow
+    works. Never calls Claude. Marks the run done (or failed if no cache).
+    """
+    source = path or CACHE_DIR / f"{mode}.json"
+    if not source.exists():
+        db.log_message({"run_id": run_id, "from": "platform", "to": "all", "type": "system",
+                        "text": f"Offline demo: no cached run at {source.name}. Run once online to create it."})
+        db.finish_run(run_id, "failed", {"error": f"no cached run for mode {mode}"})
+        return run_id
+    data = json.loads(source.read_text(encoding="utf-8"))
+    deal_map: dict[str, str] = {}
+    for d in data.get("deals", []):
+        new = {k: v for k, v in d.items() if k not in ("id", "run_id", "created_at", "updated_at")}
+        deal_map[d["id"]] = db.insert_deal({**new, "run_id": run_id})
+    previous: datetime | None = None
+    for m in data.get("messages", []):
+        stamp = m.get("created_at")
+        if previous is not None and stamp:
+            try:
+                gap = (datetime.fromisoformat(stamp) - previous).total_seconds()
+                time.sleep(min(max(gap, 0) / speed, max_gap))
+            except ValueError:
+                pass
+        if stamp:
+            try:
+                previous = datetime.fromisoformat(stamp)
+            except ValueError:
+                previous = None
+        row = {k: v for k, v in m.items() if k not in ("id", "run_id", "created_at")}
+        if row.get("deal_id"):
+            row["deal_id"] = deal_map.get(row["deal_id"], row["deal_id"])
+        db.log_message({**row, "run_id": run_id})
+    for n in data.get("notifications", []):
+        if n.get("status") != "unread":
+            continue
+        row = {k: v for k, v in n.items() if k not in ("id", "created_at", "expires_at", "status")}
+        row["deal_id"] = deal_map.get(n.get("deal_id"), n.get("deal_id"))
+        db.insert_notification({**row, "expires_at": expiry_iso()})
+    summary = dict(data.get("run", {}).get("summary") or {})
+    for key in ("deal_id", "standby_deal_id"):
+        if summary.get(key) in deal_map:
+            summary[key] = deal_map[summary[key]]
+    summary["offline_replay"] = True
+    db.finish_run(run_id, "done", summary)
+    return run_id
 
 
 # --- CLI ----------------------------------------------------------------------------

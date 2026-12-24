@@ -70,8 +70,7 @@ def test_scope_job_maps_messy_values_so_fair_min_never_raises() -> None:
     assert draft["skill"] == "unskilled" and draft["hours"] == 3.0
     assert draft["hardship"] == ["heavy", "height", "weather"]
     assert draft["tools"] == ["gloves"]
-    assert draft["fair_min"] == 192.31 * 3 * 1.0 * 1.5 // 10 * 10 + 10 or draft["fair_min"] == 870
-    assert draft["fair_min"] == 870                      # 865.4 -> 870
+    assert draft["fair_min"] == 870                      # 192.31 * 3 * 1.0 * 1.5 = 865.4 -> 870
     assert draft["safety_flags"] == ["no harness visible: needs safety gear"]
 
 
