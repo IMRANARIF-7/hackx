@@ -49,6 +49,13 @@ def skill_ok(worker_level: str, job_level: str) -> bool:
     return SKILL_ORDER.get(worker_level, 0) >= SKILL_ORDER.get(job_level, 0)
 
 
+def trade_ok(worker: Row, job: Row) -> bool:
+    """A skilled job needs a worker in that trade, so a plumber is never sent to do wiring."""
+    if job.get("skill_level") != "skilled" or job.get("job_type") in (None, "", "other"):
+        return True
+    return job["job_type"] in (worker.get("skills") or [])
+
+
 def end_time_of(job: Row) -> str:
     """Job end as HH:MM, derived from hours when ``end_time`` is missing."""
     if job.get("end_time"):
@@ -122,7 +129,7 @@ def match_jobs_for_worker(
                 continue
             if not skill_ok(worker["skill_level"], job["skill_level"]):
                 continue
-            if job.get("job_type") in wont_do:
+            if not trade_ok(worker, job) or job.get("job_type") in wont_do:
                 continue
             if not preferences_ok(job, worker):
                 continue
@@ -155,7 +162,7 @@ def match_workers_for_job(db: Database, job: Row, limit: int = TOP_N) -> list[di
             continue
         if not skill_ok(worker["skill_level"], job["skill_level"]):
             continue
-        if job.get("job_type") in set(worker.get("wont_do") or []):
+        if not trade_ok(worker, job) or job.get("job_type") in set(worker.get("wont_do") or []):
             continue
         if not preferences_ok(job, worker):
             continue

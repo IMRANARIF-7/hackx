@@ -186,11 +186,11 @@ def test_replay_without_cache_marks_run_failed(db: Database, tmp_path: Path) -> 
 
 def test_offline_mode_via_api(tmp_path: Path) -> None:
     engine.CACHE_DIR = tmp_path / "cache"
-    online = create_app(db_path=str(tmp_path / "online.db"), agent=no_llm, use_llm=False, expiry_interval=None, offline=False)
-    with TestClient(online) as client:
-        client.post("/demo/reset")
-        wait_done(client, client.post("/agents/run-night", params={"worker_id": "aslam"}).json()["run_id"])
-        wait_done(client, client.post("/agents/run-job/job_D").json()["run_id"])
+    online = reset(path=str(tmp_path / "online.db"))
+    for mode, target in (("worker", "aslam"), ("job", "job_D")):
+        run_id = engine.run_negotiation(mode, target, db=online, agent=no_llm, use_llm=False)
+        engine.save_cached_run(online, run_id, mode)
+    online.close()
     assert (engine.CACHE_DIR / "worker.json").exists() and (engine.CACHE_DIR / "job.json").exists()
 
     def boom(*a, **k):

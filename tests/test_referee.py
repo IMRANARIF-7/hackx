@@ -83,35 +83,33 @@ def test_settle_middle_rounded_up() -> None:
 # --- gap advice ---------------------------------------------------------------
 
 
-def test_gap_advice_for_customer_a(db: Database, aslam: dict) -> None:
-    # lowest = max(245 * 2.5 -> 613, fair_min 610) = 613; max 450 -> gap 163
-    advice = gap_advice(aslam, db.get_job("job_A"))
-    assert advice.startswith("Raise max by Rs 163")
-    assert "fair minimum is Rs 610" in advice
-    assert "lowers his rate" not in advice   # a rate cut cannot reach 450
+def test_gap_advice_tells_customer_only_the_public_fair_minimum(db: Database, aslam: dict) -> None:
+    advice = gap_advice(aslam, db.get_job("job_A"), "customer")
+    assert "fair minimum of Rs 610" in advice
+    assert "613" not in advice and "163" not in advice   # Aslam's lowest, and the gap to it
 
 
-def test_gap_advice_offers_rate_cut_when_above_fair_min(db: Database, aslam: dict) -> None:
+def test_gap_advice_gives_worker_no_numbers(db: Database, aslam: dict) -> None:
+    advice = gap_advice(aslam, db.get_job("job_A"), "worker")
+    assert advice and not any(ch.isdigit() for ch in advice)
+
+
+def test_gap_advice_hides_rate_when_budget_is_fair(db: Database, aslam: dict) -> None:
     job = dict(db.get_job("job_C"))   # fair_min 700, Aslam's lowest 735
-    job["max_fee"] = 720              # gap 15; dropping Rs 5/hr reaches 720 >= 700
-    advice = gap_advice(aslam, job)
-    assert advice.startswith("Raise max by Rs 15")
-    assert "fair minimum" not in advice
-    assert "lowers his rate by Rs 5/hr" in advice
+    job["max_fee"] = 720
+    advice = gap_advice(aslam, job, "customer")
+    assert advice and not any(ch.isdigit() for ch in advice)
 
 
 def test_gap_advice_suggests_cheaper_skill_level(db: Database) -> None:
-    bilal = db.get_worker("bilal")  # skilled, lowest 320/hr
-    job = dict(db.get_job("job_C"))  # unskilled brick shifting, max 750
-    job.update({"lat": bilal["lat"], "lon": bilal["lon"]})  # no travel allowance
-    # lowest = max(320 * 3 = 960, 700) = 960 > 750 -> gap 210
-    advice = gap_advice(bilal, job)
-    assert "Raise max by Rs 210" in advice
-    assert "choose a unskilled-level worker" in advice
+    bilal = db.get_worker("bilal")
+    job = dict(db.get_job("job_C"))
+    job.update({"lat": bilal["lat"], "lon": bilal["lon"]})
+    assert "worker at unskilled level" in gap_advice(bilal, job, "customer")
 
 
 def test_gap_advice_empty_when_zone_exists(db: Database, aslam: dict) -> None:
-    assert gap_advice(aslam, db.get_job("job_B")) == ""
+    assert gap_advice(aslam, db.get_job("job_B"), "customer") == ""
 
 
 # --- scenario 2 ---------------------------------------------------------------

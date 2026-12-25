@@ -125,42 +125,30 @@ def settle(low: float, high: float) -> int:
     return round_up_to_10((low + high) / 2)
 
 
-def gap_advice(worker: Row, job: Row) -> str:
-    """Short suggestion for closing the gap when there is no deal zone.
+def gap_advice(worker: Row, job: Row, viewer: str) -> str:
+    """Why there is no deal zone, in words that are safe for ``viewer``.
 
+    ``viewer`` is ``"worker"`` or ``"customer"``. The fair minimum is public,
+    so the customer may see it. The size of the gap is never stated, because
+    either side could use it to work out the other's private limit.
     Returns an empty string when a deal zone exists.
     """
-    floor = job_fair_min(job, worker)
-    _, low = worker_job_range(
-        worker["ask_per_hour"], worker["lowest_per_hour"], float(job["hours"]), floor
-    )
-    high = int(job["max_fee"])
-    gap = low - high
-    if gap <= 0:
+    if viewer not in ("worker", "customer"):
+        raise ValueError("viewer must be 'worker' or 'customer'")
+    if deal_zone(worker, job) is not None:
         return ""
+    if viewer == "worker":
+        return "This job does not fit fair pay and your rate"
 
-    first = f"Raise max by Rs {gap}"
-    if floor > high:
-        first += f" (fair minimum is Rs {floor})"
-    parts: list[str] = [first]
-
-    if low > floor:
-        # The worker's own rate, not fair pay, is the binding floor: a rate
-        # cut can help as long as it would not dip below the fair minimum.
-        hours = float(job["hours"])
-        per_hour = int(-(-gap // hours))  # ceil
-        if low - per_hour * hours >= floor:
-            parts.append(f"or the worker lowers his rate by Rs {per_hour}/hr")
-
+    floor = job_fair_min(job, worker)
+    if floor > int(job["max_fee"]):
+        advice = f"Your budget is below the fair minimum of Rs {floor}"
+    else:
+        advice = "Your budget does not fit this worker's rate"
     worker_level = SKILL_ORDER.get(worker.get("skill_level", ""), 0)
-    job_level = SKILL_ORDER.get(job.get("skill_level", ""), 0)
-    if worker_level > job_level:
-        parts.append(f"or choose a {job['skill_level']}-level worker")
-
-    return ", ".join(parts)
-
-
-# --- slot locks ---------------------------------------------------------------
+    if worker_level > SKILL_ORDER.get(job.get("skill_level", ""), 0):
+        advice += f". You could choose a worker at {job['skill_level']} level"
+    return advice
 
 
 def overlaps(start_a: str, end_a: str, start_b: str, end_b: str) -> bool:

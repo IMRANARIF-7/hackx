@@ -6,8 +6,8 @@
 
 Steps: reset the seed, run scenario 1 (Aslam's free afternoon), confirm the
 deal from both sides, cancel it to show auto replan, then run scenario 2
-(Customer D's tap). Successful scenario runs are saved to demo/cached_runs/
-for offline mode.
+(Customer D's tap). Successful runs with Claude are saved to
+demo/cached_runs/ for offline mode; rule-based runs are not.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def main() -> int:
     console.print(f"Aslam has Rs {plan:.0f} confirmed today, target Rs 1800, gap Rs {1800 - plan:.0f}.")
     run1 = run_negotiation("worker", "aslam", db=db, agent=agent, use_llm=use_llm)
     print_run(db, run1)
-    if (db.get_run(run1) or {}).get("status") == "done" and not args.no_cache:
+    if (db.get_run(run1) or {}).get("status") == "done" and use_llm and not args.no_cache:
         console.print(f"[dim]cached -> {save_cached_run(db, run1, 'worker')}[/dim]")
 
     pending = db.list_deals(run_id=run1, status="pending")
@@ -84,7 +84,7 @@ def main() -> int:
     console.rule("[bold cyan]Scenario 2: Customer D posts a plumbing job")
     run2 = run_negotiation("job", "job_D", db=db, agent=agent, use_llm=use_llm)
     print_run(db, run2)
-    if (db.get_run(run2) or {}).get("status") == "done" and not args.no_cache:
+    if (db.get_run(run2) or {}).get("status") == "done" and use_llm and not args.no_cache:
         console.print(f"[dim]cached -> {save_cached_run(db, run2, 'job')}[/dim]")
 
     console.rule("[bold]Done")

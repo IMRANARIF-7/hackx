@@ -16,11 +16,14 @@ import os
 import threading
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Callable, Iterator, Literal
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from agents import referee
@@ -28,6 +31,7 @@ from agents.engine import prepare_negotiation, replay_cached_run, save_cached_ru
 from agents.llm import llm_available, run_agent
 from backend import deals as deals_mod
 from backend.db import DEFAULT_DB_PATH, Database, new_id
+from backend.fair_pay import fair_min
 from backend.matching import end_time_of
 from backend.notifications import expire_and_offer_standby
 from backend.seed import demo_dates, reset
@@ -37,6 +41,9 @@ load_dotenv()
 log = logging.getLogger(__name__)
 
 AgentFn = Callable[..., dict[str, Any] | None]
+ROOT = Path(__file__).resolve().parents[1]
+FRONTEND_FILE = ROOT / "frontend" / "index.html"
+WEB_DIR = ROOT / "web"
 
 
 # --- Pydantic models --------------------------------------------------------------
@@ -251,6 +258,36 @@ class HunarOut(BaseModel):
     tools: list[str]
 
 
+Hardship = Literal["heavy", "dirty", "height", "weather", "odd_hours", "urgent"]
+
+
+class Person(BaseModel):
+    id: str
+    name: str
+    area: str
+
+
+class PeopleOut(BaseModel):
+    workers: list[Person]
+    customers: list[Person]
+
+
+class FairPriceOut(BaseModel):
+    fair_min: int
+
+
+class BookingOut(BaseModel):
+    deal_id: str
+    title: str
+    date: str
+    start_time: str
+    end_time: str
+    price: float
+    worker_name: str
+    customer_name: str
+    address: str
+
+
 # --- app factory ------------------------------------------------------------------
 
 
@@ -336,7 +373,8 @@ def create_app(
         def work() -> None:
             try:
                 neg.execute(target_id)
-                if (db.get_run(neg.run_id) or {}).get("status") == "done":
+                # Only AI runs are cached, so a rules-only run never replaces a saved AI run.
+                if neg.use_llm and (db.get_run(neg.run_id) or {}).get("status") == "done":
                     save_cached_run(db, neg.run_id, mode)
             finally:
                 db.close()
@@ -351,6 +389,37 @@ def create_app(
     @app.get("/health", response_model=HealthOut)
     def health() -> HealthOut:
         return HealthOut(status="ok", llm=llm_available(), offline_demo=state["offline"], db=state["db_path"])
+
+    @app.get("/people", response_model=PeopleOut)
+    def people(db: Database = Depends(get_db)) -> PeopleOut:
+        """Public names for the demo's person switcher. No private limits."""
+        return PeopleOut(
+            workers=[Person(id=w["id"], name=w["name"], area=w["area"]) for w in db.list_workers()],
+            customers=[Person(id=c["id"], name=c["name"], area=c["area"]) for c in db.list_customers()],
+        )
+
+    @app.get("/fair-price", response_model=FairPriceOut)
+    def fair_price(hours: float = Query(..., gt=0, le=12),
+                   skill: Literal["unskilled", "helper", "skilled"] = Query(...),
+                   hardship: list[Hardship] = Query([])) -> FairPriceOut:
+        """Live quote for the post-a-job form. Travel is added later, per worker."""
+        return FairPriceOut(fair_min=fair_min(hours, skill, hardship))
+
+    @app.get("/bookings", response_model=list[BookingOut])
+    def bookings(user: str = Query(..., pattern=r"^(worker|customer):.+"),
+                 db: Database = Depends(get_db)) -> list[BookingOut]:
+        """Booked deals for one person. The address appears only once a deal is booked (rule 8)."""
+        side, _, person_id = user.partition(":")
+        rows = db.list_deals(status="booked", **{f"{side}_id": person_id})
+        out = []
+        for d in rows:
+            job, worker = db.get_job(d["job_id"]) or {}, db.get_worker(d["worker_id"]) or {}
+            customer = db.get_customer(d["customer_id"]) or {}
+            out.append(BookingOut(deal_id=d["id"], title=job.get("description", "Job"), date=d["date"],
+                                  start_time=d["start_time"], end_time=d["end_time"], price=d["price"],
+                                  worker_name=worker.get("name", ""), customer_name=customer.get("name", ""),
+                                  address=customer.get("address") or customer.get("area") or ""))
+        return out
 
     @app.post("/demo/reset", response_model=ResetOut)
     def demo_reset(db: Database = Depends(get_db)) -> ResetOut:
@@ -396,7 +465,6 @@ def create_app(
                             "type": "system", "job_id": job["id"], "status": "blocked",
                             "text": f"Job {job['id']} held for NGO review: {verdict['reason']}."})
         saved = db.get_job(job["id"])
-        from backend.fair_pay import fair_min
         saved["fair_min"] = fair_min(saved["hours"], saved["skill_level"], saved["hardship"] or [])
         return JobOut(**saved, safety=SafetyOut(**verdict))
 
@@ -500,6 +568,14 @@ def create_app(
         return HunarOut(worker_id=w["id"], name=w["name"], level=w["skill_level"], skills=w.get("skills") or [],
                         learning=w.get("learning"), jobs_done=int(w.get("jobs_done") or 0),
                         rating=float(w.get("rating") or 0), verified=bool(w.get("verified")), tools=w.get("tools") or [])
+
+    @app.get("/", include_in_schema=False)
+    def home() -> FileResponse:
+        """The phone app prototype (scripted agents, sample data)."""
+        return FileResponse(FRONTEND_FILE, media_type="text/html")
+
+    # The live screen, connected to this API.
+    app.mount("/live", StaticFiles(directory=WEB_DIR, html=True), name="live")
 
     return app
 

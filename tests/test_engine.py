@@ -47,10 +47,10 @@ def test_scenario_1_a_is_blocked(db: Database, run1: str) -> None:
     a = [m for m in blocked if m["job_id"] == "job_A"]
     assert a and a[0]["from"] == "referee" and a[0]["to"] == "customer:A"
     assert "below the fair minimum Rs 610" in a[0]["text"]
-    # Nothing was ever delivered on job_A, and A was told how to close the gap.
+    # Nothing was ever delivered on job_A, and A was told the public fair minimum.
     assert not [m for m in db.get_log(run1) if m["job_id"] == "job_A" and m["from"].startswith("worker:")]
     advice = [m for m in db.get_log(run1, viewer="customer:A") if m["type"] == "system"]
-    assert advice and "Raise max" in advice[0]["text"]
+    assert advice and "below the fair minimum of Rs 610" in advice[0]["text"]
 
 
 def test_scenario_1_b_chosen_and_c_standby(db: Database, run1: str) -> None:

@@ -178,12 +178,11 @@ class Negotiation:
         return True
 
     def kill(self, thread: Thread, why: str) -> None:
-        """End a thread with no deal and tell both sides how to close the gap."""
+        """End a thread with no deal; each side gets a reason that hides the other's limit."""
         thread.status, thread.note = "dead", why
-        advice = referee.gap_advice(thread.worker, thread.job) or "No price works for both sides."
-        text = f"No deal on {thread.job_id} ({why}). {advice}."
-        self.system(f"worker:{thread.worker_id}", text, thread.job_id, sender="referee")
-        self.system(f"customer:{thread.customer['id']}", text, thread.job_id, sender="referee")
+        for side, to in (("worker", f"worker:{thread.worker_id}"), ("customer", f"customer:{thread.customer['id']}")):
+            advice = referee.gap_advice(thread.worker, thread.job, side) or "No price works for both sides"
+            self.system(to, f"No deal on {thread.job_id}. {advice}.", thread.job_id, sender="referee")
 
     # --- building threads -----------------------------------------------------------
 
@@ -255,7 +254,7 @@ class Negotiation:
                 continue
             price = referee.settle(*zone)
             t.agreed_price, t.status = float(price), "settled"
-            text = f"Referee settled {t.job_id} at Rs {price} (middle of the deal zone, rounded up to 10)."
+            text = f"Referee settled {t.job_id} at Rs {price}. It is fair pay and works for both sides."
             for to in (f"worker:{t.worker_id}", f"customer:{t.customer['id']}"):
                 self.log(**{"from": "referee", "to": to, "type": "decision", "job_id": t.job_id,
                             "hours": float(t.job["hours"]), "price": float(price), "fair_min": t.fair_min,
