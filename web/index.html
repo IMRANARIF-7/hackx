@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poori Dihari</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Poori Dihari</h1>
+    <p>A full day of fairly paid work</p>
+  </div>
+  <div class="tools">
+    <span id="mode" class="badge">Connecting</span>
+    <button id="reset" class="quiet">Reset demo</button>
+  </div>
+</header>
+
+<nav id="tabs" aria-label="Screens">
+  <button data-tab="worker" aria-pressed="true">Worker</button>
+  <button data-tab="talk" aria-pressed="false">Agents</button>
+  <button data-tab="customer" aria-pressed="false">Customer</button>
+</nav>
+<p id="toast" role="status" hidden></p>
+
+<main data-tab="worker">
+  <section id="worker" class="panel">
+    <div class="who">
+      <label><span data-t="worker">Worker</span> <select id="workerId"></select></label>
+      <button id="lang" class="quiet" lang="ur">اردو</button>
+    </div>
+    <div class="days" id="days"></div>
+    <div class="money">
+      <strong id="earned">Rs 0</strong> <span id="target"></span>
+      <div class="bar"><i id="fill"></i></div>
+      <span id="gap"></span>
+    </div>
+    <div id="workerOffers"></div>
+    <button id="find" class="main" data-t="find">Find work for my free time</button>
+    <h2 data-t="myday">My day</h2>
+    <ul id="plan" class="list"></ul>
+    <h2 data-t="hunar">Hunar Card</h2>
+    <div id="hunar" class="card"></div>
+  </section>
+
+  <section id="talk" class="panel">
+    <div class="who">
+      <h2>Agents talking</h2>
+      <label>Seen by <select id="viewer"><option value="worker">Worker</option><option value="customer">Customer</option></select></label>
+    </div>
+    <p class="hint">Each side sees only its own conversation. Private price limits stay hidden.</p>
+    <ol id="log" aria-live="polite"></ol>
+    <p id="talkState" class="hint">Tap "Find work" or post a job to start.</p>
+  </section>
+
+  <section id="customer" class="panel">
+    <div class="who"><label>Customer <select id="customerId"></select></label></div>
+    <div id="customerOffers"></div>
+    <h2>Post a job</h2>
+    <form id="job">
+      <label class="photo">Start from a photo (optional) <input type="file" id="photo" accept="image/*"></label>
+      <p id="draft" class="hint" hidden></p>
+      <label>What needs doing?
+        <span class="row"><input name="description" required minlength="3" placeholder="Kitchen tap is leaking">
+        <button type="button" id="mic" class="quiet" hidden>Speak</button></span>
+      </label>
+      <div class="two">
+        <label>Type <select name="job_type">
+          <option value="plumbing">Plumbing</option><option value="electrical">Electrical</option>
+          <option value="painting_helper">Painting help</option><option value="cleaning">Cleaning</option>
+          <option value="garden">Gardening</option><option value="loading">Loading and shifting</option>
+          <option value="other">Other</option></select></label>
+        <label>Skill <select name="skill_level">
+          <option value="unskilled">No skill needed</option><option value="helper">Helper</option>
+          <option value="skilled">Skilled</option></select></label>
+        <label>Day <input type="date" name="date" required></label>
+        <label>Start <input type="time" name="start_time" value="10:00" required></label>
+        <label>Hours <input type="number" name="hours" min="0.5" max="12" step="0.5" value="2" required></label>
+      </div>
+      <fieldset><legend>Hard conditions</legend>
+        <label><input type="checkbox" name="hardship" value="heavy"> Heavy</label>
+        <label><input type="checkbox" name="hardship" value="dirty"> Dirty</label>
+        <label><input type="checkbox" name="hardship" value="height"> At height</label>
+        <label><input type="checkbox" name="hardship" value="weather"> Bad weather</label>
+        <label><input type="checkbox" name="hardship" value="odd_hours"> Odd hours</label>
+        <label><input type="checkbox" name="hardship" value="urgent"> Urgent</label>
+      </fieldset>
+      <p class="fair">Fair minimum <strong id="fair">Rs 0</strong><small>Based on Punjab's minimum wage. Travel over 5 km adds Rs 100.</small></p>
+      <div class="two">
+        <label>Your offer (Rs) <input type="number" name="offer" min="1" required></label>
+        <label>Most you can pay (Rs) <input type="number" name="max_fee" min="1" required><small>Kept private</small></label>
+      </div>
+      <button class="main">Post and find a worker</button>
+    </form>
+    <h2>My bookings</h2>
+    <ul id="bookings" class="list"></ul>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
