@@ -189,3 +189,11 @@ def test_an_unanswered_offer_goes_to_the_backup(phone):
         deal = P.app_job(db, jid)["deal_id"]
     phone.phones.expire(jid, deal)
     assert offered(phone, jid)["workerId"] not in ("", first["workerId"])
+
+
+def test_resetting_the_live_screen_leaves_the_phones_alone(tmp_path, monkeypatch):
+    phones = P.Phones(str(tmp_path / "phone.db"), agent=lambda *a, **k: None, use_llm=False)
+    client = TestClient(P.connect(create_app(db_path=str(tmp_path / "live.db"), expiry_interval=None, use_llm=False), phones))
+    assert client.post("/demo/reset").status_code == 200
+    assert client.get("/workers/aslam/plan").status_code == 200
+    assert len(client.get("/app/state").json()["jobs"]) == 3

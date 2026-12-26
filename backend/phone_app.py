@@ -1183,4 +1183,5 @@ def connect(app: Any, phones: Phones) -> Any:
     return app
 
 
-app = connect(create_app(db_path=DB_PATH, expiry_interval=None), Phones(DB_PATH))
+# The live screen keeps its own database, so its "Reset demo" never touches the phones.
+app = connect(create_app(), Phones(DB_PATH))
