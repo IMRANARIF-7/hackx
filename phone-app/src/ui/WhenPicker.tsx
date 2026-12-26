@@ -25,7 +25,8 @@ const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1))
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'))
 const HALVES = ['AM', 'PM']
 
-function Month({ value, now, onPick }: { value: number; now: number; onPick: (day: number) => void }) {
+/** `jobsOn` puts a dot on a day for every job, and keeps past days with work open. */
+export function Month({ value, now, onPick, jobsOn }: { value: number; now: number; onPick: (day: number) => void; jobsOn?: (day: number) => number }) {
   const t = useT()
   const first = (at: number) => { const d = new Date(dayStart(at)); return d.setDate(1) }
   const [m, setM] = useState(() => first(value))
@@ -42,8 +43,8 @@ function Month({ value, now, onPick }: { value: number; now: number; onPick: (da
       <div className="calgrid">
         {weekdays(t).map(x => <small key={x}>{x}</small>)}
         {Array.from({ length: count }, (_, i) => {
-          const day = addDays(m, i)
-          return <button type="button" key={i} style={i ? undefined : { gridColumnStart: lead + 1 }} disabled={day < dayStart(now)} aria-pressed={sameDay(day, value)} aria-label={dateName(t, day)} className={sameDay(day, now) ? 'today' : ''} onClick={() => onPick(day)}>{i + 1}</button>
+          const day = addDays(m, i); const n = jobsOn?.(day) ?? 0
+          return <button type="button" key={i} style={i ? undefined : { gridColumnStart: lead + 1 }} disabled={day < dayStart(now) && !n} aria-pressed={sameDay(day, value)} aria-label={n ? `${dateName(t, day)}, ${t(n === 1 ? 'job_1' : 'jobs_n', { n })}` : dateName(t, day)} className={sameDay(day, now) ? 'today' : ''} onClick={() => onPick(day)}>{i + 1}{n > 0 && <span className="daydots">{Array.from({ length: Math.min(n, 3) }, (_, k) => <i key={k} />)}</span>}</button>
         })}
       </div>
     </div>

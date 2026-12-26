@@ -1,5 +1,5 @@
 import { Clock, SealCheck, Star } from './icons'
-import { workerById } from '../backend/mock'
+import { workerById, isSample } from '../backend/mock'
 import type { Key } from '../i18n'
 import { useBackend, useT } from '../phone'
 import { Face, Mark, TradePic } from './art'
@@ -13,7 +13,7 @@ export function HunarCard({ id, full }: { id: string; full?: boolean }) {
   const done = me ? s.me.jobsDone : w.jobsDone
   const isNew = me && s.me.isNew
   const trades = isNew ? [s.me.trade] : w.trades
-  const mine = s.jobs.filter(j => j.workerId === id && j.stars > 0 && j.id !== 'j0')
+  const mine = s.jobs.filter(j => j.workerId === id && j.stars > 0 && !isSample(j.id))
   const level = isNew ? 0 : 2
   const praise: Said[] = isNew ? [] : [
     { id: 'r1', name: t.pick(['Rubina', 'Rubina', 'روبینہ']), look: 6, stars: 5, text: t('r1') },

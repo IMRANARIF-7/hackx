@@ -37,7 +37,7 @@ export function Demo({ lang, side, setSide, onExit }: { lang: Lang; side: Side; 
   const draft = { ...emptyDraft(), trade: 'paint' as const, sample: 'paint' as const, guess: u.guess, addons: u.addons, safety: u.safety }
   const act = (msg: string, f: () => void) => () => { f(); setNote(msg) }
   const lockBoth = () => { worker.set({ locked: true, lockedAt: s.workerFeed[0]?.id ?? null }); customer.set({ locked: true, lockedAt: s.customerFeed[0]?.id ?? null }) }
-  const booked = s.jobs.some(j => j.phase === 'booked' && j.id !== 'j0' && j.at > nowOf(s) + 15 * MIN)
+  const booked = s.jobs.some(j => j.phase === 'booked' && j.mine && j.at > nowOf(s) + 15 * MIN)
   return (
     <div className="demo">
       <aside>

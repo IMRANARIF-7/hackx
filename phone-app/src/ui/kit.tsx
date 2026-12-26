@@ -51,8 +51,8 @@ function Cap() {
   return <div ref={ref} className="cap" aria-hidden="true"><i /></div>
 }
 
-export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, reader = true, className = '' }: {
-  title?: string; children: ReactNode; foot?: ReactNode; onBack?: () => void; tone?: 'plain' | 'yellow' | 'brick'; tabs?: boolean; reader?: boolean; className?: string
+export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, reader = true, action, className = '' }: {
+  title?: string; children: ReactNode; foot?: ReactNode; onBack?: () => void; tone?: 'plain' | 'yellow' | 'brick'; tabs?: boolean; reader?: boolean; action?: ReactNode; className?: string
 }) {
   const p = usePhone(); const t = useT(); const home = title === undefined && tabs
   return (
@@ -61,7 +61,7 @@ export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, re
         <header className={`bar ${tabs ? 'top' : ''}`}>
           <div className="barrow">
             {tabs ? <h1>{title}</h1> : <button type="button" className="round" aria-label={t('back')} onClick={onBack ?? (() => p.back())}><ArrowLeft className="flip" /></button>}
-            {reader && <Listen />}
+            {action}{reader && <Listen />}
           </div>
           {!tabs && title && <h1>{title}</h1>}
         </header>
@@ -256,8 +256,8 @@ export function NextJob() {
   return (
     <section className="newsbox">
       <button type="button" className="nextjob" onClick={() => p.tab('work')}>
-        <span className="nj-text"><span className="nj-go"><Briefcase weight="bold" />{t('work')}<CaretRight className="flip" /></span><em><Check weight="bold" />{t('next_job')}</em><strong>{when}</strong><b>{t.rs(next.price)}</b><small>{who} · {area}</small></span>
         <TradePic trade={next.trade} size={48} />
+        <span className="nj-text"><span className="nj-go"><Briefcase weight="bold" />{t('work')}<CaretRight className="flip" /></span><em><Check weight="bold" />{t('next_job')}</em><strong>{when}</strong></span>
       </button>
       <Say lines={[t('next_job'), when, t.rs(next.price), who, area]} />
     </section>

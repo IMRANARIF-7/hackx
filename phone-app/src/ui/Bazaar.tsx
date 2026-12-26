@@ -1,28 +1,29 @@
 // Two agents talking at a Lahore chai stall. First they settle the time, the place, the work and the trust; then they bargain and shake hands.
 // What they say comes from the job itself, so any list of topics and bids from the backend can be acted out.
 import type { ReactNode } from 'react'
-import type { Addon, Bid, CustomerInfo, Place, Topic, Trade } from '../backend/types'
+import type { Addon, Bid, CustomerInfo, Place, Term, Topic, Trade } from '../backend/types'
 import { workerById } from '../backend/mock'
 import type { Key, T } from '../i18n'
 import { useBackend, useT, type Role } from '../phone'
 import { nowOf, whenName } from '../when'
 import { areaName } from './AreaMap'
 import { AgentFigure, type Mood } from './Avatar'
-import { Briefcase, Check, Clock, MapPin, ShieldCheck, Wallet, X } from './icons'
+import { Briefcase, Check, ClipboardList, Clock, MapPin, ShieldCheck, Wallet, X } from './icons'
 import { Face } from './art'
 import { tradeKey } from './kit'
 
 export interface About { trade: Trade; at: number; place: Place; km: number; addons: Addon[]; workerId: string; customer?: CustomerInfo }
 type Pose = 'wait' | 'ask' | 'yes' | 'no' | 'leave' | 'think' | 'shake'
 const MOOD: Record<Pose, Mood> = { wait: 'awake', ask: 'talk', yes: 'happy', no: 'firm', leave: 'firm', think: 'rest', shake: 'happy' }
-const ICON: Record<Topic | 'price', ReactNode> = { time: <Clock weight="fill" />, place: <MapPin weight="fill" />, work: <Briefcase weight="fill" />, trust: <ShieldCheck weight="fill" />, price: <Wallet weight="fill" /> }
+const ICON: Record<Topic | 'price', ReactNode> = { time: <Clock weight="fill" />, place: <MapPin weight="fill" />, work: <Briefcase weight="fill" />, terms: <ClipboardList weight="fill" />, trust: <ShieldCheck weight="fill" />, price: <Wallet weight="fill" /> }
 
 /** Who asks, the question and the answer. */
-function exchange(t: T, x: Topic, a: About, now: number, done: number, busy: boolean): { by: Role; q: string; a: string } {
+function exchange(t: T, x: Topic, a: About, now: number, done: number, busy: boolean, terms: Term[]): { by: Role; q: string; a: string } {
   switch (x) {
     case 'time': return { by: 'customer', q: `${whenName(t, a.at, now)}?`, a: t(busy ? 'tk_busy' : 'tk_free') }
     case 'place': return { by: 'worker', q: t('tk_where'), a: `${areaName(t, a.place)}, ${t('km_away', { n: a.km })}` }
     case 'work': return { by: 'customer', q: `${t(tradeKey(a.trade))}${a.addons[0] ? ` · ${t(`a_${a.addons[0]}` as Key)}` : ''}?`, a: t('tk_done', { n: done }) }
+    case 'terms': return { by: 'worker', q: `${terms.slice(0, 2).map(x => t(`tm_${x}`)).join(t.lang === 'ur' ? '، ' : ', ')}?`, a: t('tk_terms') }
     default: return { by: 'worker', q: t('tk_pays'), a: t('tk_trust', { n: a.customer?.jobs ?? 0, r: a.customer?.rating ?? '' }) }
   }
 }
@@ -33,7 +34,7 @@ export function Bazaar({ side, topics, bids, shown, about, live, acted, stuck, a
   const said = bids.slice(0, Math.max(0, shown - topics.length)); const n = said.length; const last = said[n - 1]
   const settled = Math.min(shown, topics.length); const topic = !n && shown > 0 ? topics[settled - 1] : null
   const agreed = n > 0 && (!live || (n > 1 && last.price === said[n - 2].price))
-  const talk = topic && exchange(t, topic, about, nowOf(s), about.workerId === 'akram' ? s.me.jobsDone : workerById(about.workerId).jobsDone, !!stuck)
+  const talk = topic && exchange(t, topic, about, nowOf(s), about.workerId === 'akram' ? s.me.jobsDone : workerById(about.workerId).jobsDone, !!stuck, s.me.terms)
   const line: Key = n === 1 ? 'bz_first' : last?.who === 'worker' ? 'bz_worth' : 'bz_more'
   const reply: Key = n === 1 ? 'bz_low' : last?.who === 'worker' && acted ? 'bz_leave' : 'bz_think'
   const pose = (who: Role): Pose => {

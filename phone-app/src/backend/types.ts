@@ -38,6 +38,11 @@ export interface Quote {
 /** How workers see a customer. `rating: null` means nobody has rated them yet. */
 export interface CustomerInfo { rating: number | null; ratings: number; jobs: number; paysOnTime: boolean; look: number }
 
+/** What a worker will and will not do. The worker's agent keeps to these on every job. */
+export type Term = 'light' | 'pay' | 'near' | 'short' | 'day' | 'cash' | 'stars' | 'friday'
+/** What the agent understood from the worker's words. `own` is a condition that fits none of the ready ones, kept in the worker's words. */
+export interface HeardTerms { add: Term[]; remove: Term[]; own?: string }
+
 export type Phase =
   | 'talking' // agents are agreeing a price
   | 'offer' // agents agree on the hourly price. The worker says yes and how many hours, then the customer says yes to the total
@@ -49,15 +54,15 @@ export type Phase =
   | 'cancelled'
 
 /** What the two agents settle before the price. */
-export type Topic = 'time' | 'place' | 'work' | 'trust'
+export type Topic = 'time' | 'place' | 'work' | 'terms' | 'trust' // terms: the worker's own conditions
 /** Why the worker's agent chose this job, and why not the others it talked to. */
 export type WhyYes = 'pay' | 'near' | 'free' | 'trust'
-export type WhyNot = 'busy' | 'pay' | 'far' | 'stars'
-export interface Choice { yes: WhyYes[]; others: { id: string; customer: [string, string, string]; trade: Trade; rate: number; km: number; no: WhyNot }[] }
+export type WhyNot = 'busy' | 'pay' | 'far' | 'stars' | 'terms'
+export interface Choice { yes: WhyYes[]; terms?: Term[]; others: { id: string; customer: [string, string, string]; trade: Trade; rate: number; km: number; no: WhyNot }[] }
 
 /** The customer's side of the same thing: one worker the customer's agent is weighing up, and what they ask for one hour (once they have said it).
  *  `best` is the top pick. `no` without a reason just means somebody else was better. */
-export interface Scout { workerId: WorkerId; status: 'talking' | 'waiting' | 'best' | 'no'; rate?: number; no?: 'busy' | 'refused' }
+export interface Scout { workerId: WorkerId; status: 'talking' | 'waiting' | 'best' | 'no'; rate?: number; no?: 'busy' | 'refused' | 'terms' }
 
 export interface Bid { who: 'customer' | 'worker'; price: number } // for one hour
 
@@ -112,13 +117,13 @@ export interface FeedItem {
   workerId?: WorkerId
 }
 
-export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; bids: Bid[] } // top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
+export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; breaks?: Term; bids: Bid[] } // breaks: the worker's condition this customer does not meet. top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
 
 export interface State {
   home: Place // where the customer's last job was, offered again next time
   skip: number // demo only: ms the clock was moved forward
   online: boolean
-  me: { verified: boolean; target: number; trade: Trade; available: boolean; isNew: boolean; jobsDone: number }
+  me: { verified: boolean; target: number; trade: Trade; available: boolean; isNew: boolean; jobsDone: number; terms: Term[]; ownTerms: string[] }
   customers: Record<string, CustomerInfo> // by English name in the mock; use the customer id
   jobs: Job[]
   talks: Talk[] // the customers the worker's agent is talking to. Send at least two
@@ -140,7 +145,7 @@ export type SendResult =
 
 /** What an agent answers when its own person talks to it. The screens turn it into words in the right language. */
 export interface AgentReply {
-  kind: 'earned' | 'best' | 'no_best' | 'off' | 'on' | 'target' | 'ngo' // worker
+  kind: 'earned' | 'best' | 'no_best' | 'off' | 'on' | 'target' | 'ngo' | 'terms' // worker
     | 'draft' | 'status' | 'no_job' // customer
     | 'rating' | 'unclear'
   amount?: number // money, or the rating
@@ -169,6 +174,8 @@ export interface Backend {
 
   // worker
   setAvailable(yes: boolean): void
+  hearTerms(words: string): Promise<HeardTerms> // turns speech into conditions. Nothing is saved until setTerms
+  setTerms(terms: Term[], own: string[]): void
   setUpWorker(trade: Trade, target: number): void
   workerAnswer(jobId: string, yes: boolean, hours?: number): void // hours are needed for a yes
   workerCancel(jobId: string): void

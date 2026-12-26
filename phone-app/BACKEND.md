@@ -2,7 +2,7 @@
 
 ## Start here
 1. `src/backend/types.ts` is the contract: `State` is everything the screens read, `Backend` is everything they call.
-2. `src/backend/mock.ts` fulfils it with scripted answers. Write a new file that exports `backend`, `workerById`, `ADDONS`, `safetyFor` and `usualFor`, and change the imports from `backend/mock`.
+2. `src/backend/mock.ts` fulfils it with scripted answers. Write a new file that exports `backend`, `workerById`, `ADDONS`, `safetyFor`, `usualFor` and `isSample` (demo only: return `false`), and change the imports from `backend/mock`.
 3. After any server push, replace the state object and call the subscribers. Every open screen updates.
 
 | Feature | Call | Mock behaviour to replace |
@@ -16,6 +16,8 @@
 | Agents | state: `jobs[].bids`, `talks` | Scripted four-step bargaining |
 | Customer ratings | `rateCustomer`, state: `customers` | Sample ratings, keyed by name. Use the customer id. Only workers may see these: never send a customer their own stars |
 | Talking to the agent | `askAgent` | Looks for a few words. The real model should return the same `AgentReply` |
+| Worker's own conditions ("shartein") | `hearTerms(words)`, `setTerms(terms, own)`, state: `me.terms`, `me.ownTerms` | Finds eight ready conditions by keywords. Anything else is kept in the worker's own words in `ownTerms`, and the mock does nothing with those: the real agent should read and follow them. The agent must turn down jobs that break a condition (`talks[].breaks`, `scouts[].no = 'terms'`), raise its ask for `pay`, and settle the `terms` topic with the other agent |
+| Worker's calendar | state: `jobs` | Shows every booked, running and finished job on its day (`at`, `hours`). Nothing extra to send |
 | Wallet payment | `customerPay` | Waits, then says paid. No money moves |
 
 `src/config.ts` holds the sign-in switch and the placeholder phone numbers. `src/i18n.ts` holds every word, in all three languages.
@@ -23,7 +25,7 @@
 
 ## Reading aloud
 
-The speaker button reads every line on the page (`src/ui/speech.ts`). A new `best_job` item in `workerFeed` is announced aloud on its own ("Behtareen kaam muyassar. Karna hai?"), so send it once per offer. Tapping it opens the agent's chat (`src/worker/OfferChat.tsx`): the agent tells the job, asks for the hours, repeats the total and asks for a yes, by voice or by tap, then calls `workerAnswer(jobId, yes, hours)`. Hours, yes and no are understood on the phone (`src/worker/hear.ts`); any other words go to `askAgent`. Browsers allow this only after the person has touched the page once; a real phone notification needs push from your side. It uses the device's Urdu voice; without one, a Hindi or English voice reads the same words in Roman Urdu.
+The speaker button reads every line on the page (`src/ui/speech.ts`). A new `best_job` item in `workerFeed` is announced aloud on its own ("Behtareen kaam muyassar. Karna hai?"), so send it once per offer. Tapping it opens the agent's chat (`src/worker/OfferChat.tsx`): the agent tells the job, asks for the hours, repeats the total and asks for a yes, by voice or by tap, then calls `workerAnswer(jobId, yes, hours)`. Hours, yes and no are understood on the phone (`src/worker/hear.ts`, in Urdu, Hindi or English letters); any other words go to `askAgent`. Browsers allow this only after the person has touched the page once; a real phone notification needs push from your side. It uses the device's Urdu voice; without one, a Hindi or English voice reads the same words in Roman Urdu.
 
 ## Payment
 
@@ -44,3 +46,5 @@ Both phones show the same kind of list: `talking`, `waiting`, then the winner. T
 ## Why this job
 
 When a job is offered to the worker, send `Job.why`: `yes` is what made it the best (`pay`, `near`, `free`, `trust`) and `others` lists every other customer the agent talked to with the one reason it said no (`busy`, `pay`, `far`, `stars`). Each open conversation is a `Talk`. Its screen plays `topics` and `bids` from the start each time it is opened, then shows the other agent checking with its customer, so send everything said so far. `choose` in `mock.ts` is a simple scoring rule that the real agent replaces.
+
+The microphone uses the browser's own speech recognition: Chrome, over https (or a local file, where Chrome asks each time), with internet. Host the app on https.

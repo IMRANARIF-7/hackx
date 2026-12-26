@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { backend } from './backend/mock'
+import { backend, isSample } from './backend/mock'
 import { CONFIG } from './config'
 import { CustomerApp } from './customer/Customer'
 import { Demo, Switch, type Side } from './demo/Demo'
@@ -34,7 +34,7 @@ function Solo({ role, lang, onLeave }: { role: Role; lang: Lang; onLeave: () => 
     addEventListener('online', net); addEventListener('offline', net)
     // With only the worker's phone open, the customers are played by the mock.
     const a = role === 'worker' ? setTimeout(() => { if (!backend.get().me.isNew && !backend.get().workerFeed.some(e => e.kind === 'low_blocked')) backend.demo.lowOffer() }, 6000) : 0
-    const b = role === 'worker' ? setTimeout(() => { if (backend.get().jobs.filter(j => j.workerId === 'akram').length === 1) backend.demo.anotherCustomer() }, 9000) : 0
+    const b = role === 'worker' ? setTimeout(() => { const mine = backend.get().jobs.filter(j => j.workerId === 'akram'); if (mine.length && mine.every(j => isSample(j.id))) backend.demo.anotherCustomer() }, 9000) : 0
     return () => { clearTimeout(a); clearTimeout(b); removeEventListener('online', net); removeEventListener('offline', net); backend.demo.live({ [role]: false }) }
   }, [role])
   return <PhoneView phone={phone} onLeave={onLeave} />

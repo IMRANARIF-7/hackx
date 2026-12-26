@@ -1,6 +1,6 @@
 // A stand-in for the real backend. Every "AI" answer here is scripted.
 import { addDays, atHour, BUSY, dayStart, MIN, nowOf, ringDay, sameDay } from '../when'
-import type { Addon, AgentReply, Backend, Bid, Choice, FeedItem, Job, PhotoReading, Quote, SafetyNote, Scout, State, Talk, StopReason, Topic, Trade, WhyNot, WhyYes, Worker } from './types'
+import type { Addon, AgentReply, Backend, Bid, Choice, FeedItem, HeardTerms, Job, PhotoReading, Quote, SafetyNote, Scout, State, Talk, Term, StopReason, Topic, Trade, WhyNot, WhyYes, Worker } from './types'
 
 export const ME = 'akram'
 
@@ -84,12 +84,36 @@ function whenIn(w: string) {
   const at = atHour(day, h, m?.[2] ? Math.min(59, +m[2]) : 0)
   return at > now ? at : atHour(now, new Date(now).getHours() + 1)
 }
+/** The same words in Urdu, Hindi or English letters: phones write them differently. The second list is the opposite ("heavy"), which only counts with a "not". */
+const TERM_WORDS: [Term, RegExp, RegExp?][] = [
+  ['light', /hal[kc]+[aei]|\blight\b|\beasy\b|ہلک|हल्क/, /bh?aa?ri\b|wazan|\bheavy\b|بھاری|وزن|भारी|वज़न|वजन/],
+  ['near', /qarr?ee?b|kare+b|nazdee?k|ghar ke paas|\bnear|\bclose\b|قریب|نزدیک|گھر کے پاس|करीब|क़रीब|नज़दीक|नजदीक|घर के पास/, /\bdoo?r\b|\bfar\b|دور|दूर/],
+  ['short', /(kam|thor[aei]) gh?[aeu]n?t|short (hours|work|job)|few(er)? hours|(کم|تھوڑے) گھنٹ|(कम|थोड़े) घंट/, /(zyada|ziada|lamb[aei]) gh?[aeu]n?t|long hours|(زیادہ|لمبے) گھنٹ|(ज़्यादा|ज्यादा|लंबे) घंट/],
+  ['pay', /d[ie]h?aa?r[ie]|(zyada|ziada|ach+[aei]) (pais|rate|raqam)|(more|good|better|high\w*) (money|pay|rate)|دیہاڑی|دہاڑی|(زیادہ|اچھے) پیس|दिहाड़ी|दिहाड़ी|(ज़्यादा|ज्यादा|अच्छे) पैस/, /kam pais|less money|low pay|کم پیس|कम पैस/],
+  ['day', /(shaa?m|maghrib|andhera) (tak|se pehle)|(by|before) (evening|dark|night)|(شام|مغرب|اندھیرے) (تک|سے پہلے)|(शाम|मगरिब|अंधेरे) (तक|से पहले)/, /shaa?m|\braat|maghrib|evening|\bnight|شام|رات|مغرب|शाम|रात|मगरिब/],
+  ['cash', /(usi|isi) din|foran|same day|on time|waqt par pais|اسی دن|فورا|وقت پر پیس|उसी दिन|फौरन/, /udhaa?r|\blate\b|ادھار|उधार/],
+  ['stars', /ach+[aeiy]+ (customer|log|gah?a?k)|izzat|sitar|(good|nice|kind) (customer|people)|\bstars?\b|اچھے (گاہک|لوگ|کسٹمر)|عزت|ستار|अच्छे (ग्राहक|लोग|कस्टमर)|इज़्ज़त|इज्जत/],
+  ['friday', /ju[mn]+[ae]|friday|جمع|जुम|शुक्रवार/],
+]
+const NOT = /\bnah?[iy]n?\b|\bna\b|\bmat\b|\bno\b|\bnot\b|n't\b|without|baghair|نہیں|نہ(?=\s|$)|مت(?=\s|$)|بغیر|नहीं|मत(?=\s|$)|बग़ैर|बिना/
+/** Stands in for the language model: finds the worker's conditions in what they said. "Bhaari kaam bhi theek hai" takes light work off again. */
+function termsIn(said: string): HeardTerms {
+  const w = said.toLowerCase().normalize('NFC'); const off = /hata|nikal|khatam|remove|cancel|ہٹا|نکال|ختم|हटा|निकाल|खत्म|ख़त्म/.test(w)
+  const add: Term[] = []; const remove: Term[] = []
+  for (const part of w.split(/[,،.۔]|\baur\b|\band\b|\blekin\b|\bbut\b|\sاور\s|\sلیکن\s|\sऔर\s|\sलेकिन\s/)) for (const [x, good, bad] of TERM_WORDS) {
+    if (off && (good.test(part) || bad?.test(part))) remove.push(x)
+    else if (!off && (good.test(part) || (bad?.test(part) && NOT.test(part)))) add.push(x)
+    else if (!off && bad?.test(part)) remove.push(x)
+  }
+  return { add: [...new Set(add)], remove: remove.filter(x => !add.includes(x)), own: !add.length && !remove.length && !off && said.trim().split(/\s+/).length >= 3 ? said.trim() : undefined }
+}
 /** Stands in for the language model: looks for a few words. */
 function understand(who: 'worker' | 'customer', words: string): AgentReply {
   const w = words.toLowerCase().replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6F0)).replace(/(\d),(\d)/g, '$1$2')
   const num = Number(w.match(/\d{3,5}/)?.[0] ?? 0)
   const rating = /sitar|\bstars?\b|rating|ستار/.test(w)
   if (who === 'worker') {
+    if (/shart|\bterms?\b|\bcondition|شرط|शर्त/.test(w)) return { kind: 'terms' }
     const sum = state.jobs.filter(j => j.workerId === ME && BUSY.includes(j.phase) && sameDay(j.at, ringDay(state, ME))).reduce((a, j) => a + j.price, 0)
     if (/nahi+n? chah|chh?utti|day off|\boff\b|don.?t want|no work|نہیں چاہ|چھٹی/.test(w)) { backend.setAvailable(false); return { kind: 'off' } }
     if (num >= 500 && num <= 10000) { set(s => ({ me: { ...s.me, target: num } })); return { kind: 'target', amount: num } }
@@ -121,11 +145,13 @@ const base = (): Omit<Job, 'id' | 'trade' | 'customer' | 'price' | 'rate' | 'fai
 })
 
 const HOURS = 3600e3
+/** The worker's jobs that are there from the start (j0, j1). */
+export const isSample = (jobId: string) => /^j\d$/.test(jobId)
 const fresh = (): State => ({
   skip: 0,
   home: { area: 'johar', detail: 'House 12, Block G' },
   online: true,
-  me: { verified: true, target: 1800, trade: 'paint', available: true, isNew: false, jobsDone: 46 },
+  me: { verified: true, target: 1800, trade: 'paint', available: true, isNew: false, jobsDone: 46, terms: [], ownTerms: [] },
   customers: {
     Sana: { rating: 4.7, ratings: 9, jobs: 9, paysOnTime: true, look: 4 },
     'Mr Hamid': { rating: 4.9, ratings: 21, jobs: 23, paysOnTime: true, look: 5 },
@@ -137,6 +163,7 @@ const fresh = (): State => ({
   jobs: [
     { ...base(), id: 'p1', trade: 'tap', at: atHour(addDays(Date.now(), -3), 9), guess: 1, hours: 1, place: { area: 'johar', detail: 'House 12, Block G' }, km: 1.8, customer: ['Sana', 'Sana', 'ثنا'], rate: 450, price: 450, fair: 405, budget: 500, workerId: 'yousaf', phase: 'paid', customerPaid: true, stars: 5, customerStars: 5, repeat: 'no', mine: true },
     { ...base(), id: 'j0', trade: 'paint', at: atHour(addDays(Date.now(), 1), 7), guess: 2, hours: 2, place: { area: 'model', detail: 'House 40, Block C' }, km: 2.1, customer: ['Mr Hamid', 'Hamid Sahab', 'حامد صاحب'], rate: 550, price: 1100, fair: 350, budget: 550 },
+    { ...base(), id: 'j1', trade: 'paint', at: atHour(addDays(Date.now(), 3), 10), guess: 3, hours: 3, place: { area: 'gulberg', detail: 'House 7, Block L' }, km: 4.2, customer: ['Mrs Khan', 'Khan Sahiba', 'خان صاحبہ'], rate: 400, price: 1200, fair: 350, budget: 420 },
   ],
   nearby: ([[ME, 'paint'], ['yousaf', 'tap'], ['bilal', 'electric']] as [string, Trade][]).map(([workerId, x]) => ({ workerId, rate: quote(x, []).total })),
   talks: [
@@ -154,7 +181,7 @@ const fresh = (): State => ({
   ],
 })
 
-const KEY = 'poori-dihari-demo-12'
+const KEY = 'poori-dihari-demo-14'
 function load(): State {
   try { const s = sessionStorage.getItem(KEY); if (s) return JSON.parse(s) } catch { /* private mode */ }
   return fresh()
@@ -196,12 +223,25 @@ const clash = (at: number, until: number, except?: string) =>
   state.jobs.some(j => j.id !== except && j.workerId === ME && HOLDS.includes(j.phase) && at < end(j) && j.at < until)
 const dayOff = (at: number) => !state.me.available && sameDay(at, addDays(nowOf(state), 1))
 
+/** The first of the worker's conditions that this job does not meet. */
+const NEAR_KM = 5, SHORT_HOURS = 3, SUNSET = 18, GOOD_STARS = 4
+function broken(j: Pick<Job, 'trade' | 'addons' | 'km' | 'guess' | 'at' | 'customer'>, km = j.km): Term | undefined {
+  const c = state.customers[j.customer[0]]
+  const breaks: Record<Term, boolean> = {
+    light: j.addons.includes('heavy') || j.trade === 'labour' || j.trade === 'brick', pay: false, near: km > NEAR_KM, short: j.guess > SHORT_HOURS,
+    day: j.at + j.guess * 60 * MIN > atHour(j.at, SUNSET), cash: !!c?.jobs && !c.paysOnTime, stars: (c?.rating ?? 5) < GOOD_STARS, friday: new Date(j.at).getDay() === 5,
+  }
+  return state.me.terms.find(x => breaks[x])
+}
+const wants = (x: Term) => state.me.terms.includes(x)
+
 const PER_KM = 30, PER_STAR = 40 // rupees a kilometre or a star is worth when comparing
 const busy = (j: Job, w: Worker) => w.id === ME && (!state.me.verified || dayOff(j.at) || clash(j.at, end(j), j.id))
+const unfit = (j: Job, w: Worker) => w.id === ME && !!broken(j, w.km)
 const asks = (j: Job, w: Worker) => j.fair * (ASKS[w.id] ?? 1)
 const score = (j: Job, w: Worker) => w.rating * PER_STAR - w.km * PER_KM - asks(j, w)
 const ranked = (j: Job) => WORKERS.filter(w => w.trades.includes(j.trade)).sort((a, b) => score(j, b) - score(j, a))
-const pickWorker = (j: Job): string | null => ranked(j).find(w => !j.refused.includes(w.id) && !busy(j, w))?.id ?? null
+const pickWorker = (j: Job): string | null => ranked(j).find(w => !j.refused.includes(w.id) && !busy(j, w) && !unfit(j, w))?.id ?? null
 
 /** Every worker the customer's agent weighs up. The others wait their turn, then name their price. */
 function scoutsFor(j: Job, done: boolean): Scout[] {
@@ -213,6 +253,7 @@ function scoutsFor(j: Job, done: boolean): Scout[] {
     ...rest.map((w, i): Scout => {
       if (j.refused.includes(w.id)) return { workerId: w.id, status: 'no', no: 'refused' }
       if (busy(j, w)) return { workerId: w.id, status: 'no', no: 'busy' }
+      if (unfit(j, w)) return { workerId: w.id, status: 'no', no: 'terms' }
       const from = 1 + i * 2; const rate = to10(asks(j, w) * 1.2)
       if (done) return { workerId: w.id, status: 'no', rate }
       return j.shown > from ? { workerId: w.id, status: 'talking', rate } : { workerId: w.id, status: j.shown === from ? 'talking' : 'waiting' }
@@ -221,21 +262,23 @@ function scoutsFor(j: Job, done: boolean): Scout[] {
 }
 const scout = (jid: string, done = false) => { const j = job(jid); if (j?.mine) patch(jid, { scouts: scoutsFor(j, done) }) }
 
-function makeBids(fair: number, budget: number): Bid[] {
-  const ask = to10(fair * 1.2)
-  const deal = Math.max(fair, Math.min(budget, to10((fair + Math.min(budget, ask)) / 2)))
+/** `firm`: the worker's condition is higher pay, so the agent asks for more and gives way less. */
+function makeBids(fair: number, budget: number, firm: boolean): Bid[] {
+  const ask = to10(fair * (firm ? 1.35 : 1.2))
+  const deal = Math.max(fair, Math.min(budget, to10(firm ? fair * 1.2 : (fair + Math.min(budget, ask)) / 2)))
   if (deal === fair) return [{ who: 'customer', price: fair }, { who: 'worker', price: fair }]
   return [{ who: 'customer', price: fair }, { who: 'worker', price: ask }, { who: 'customer', price: deal }, { who: 'worker', price: deal }]
 }
 
 /** Trust is settled only when other workers have really vouched for this customer. */
-const topicsFor = (j: Job): Topic[] => { const c = state.customers[j.customer[0]]; return ['time', 'place', 'work', ...(c?.paysOnTime && c.jobs && c.rating ? ['trust' as const] : [])] }
+const topicsFor = (j: Job, w: string): Topic[] => { const c = state.customers[j.customer[0]]; return ['time', 'place', 'work', ...(w === ME && state.me.terms.length ? ['terms' as const] : []), ...(c?.paysOnTime && c.jobs && c.rating ? ['trust' as const] : [])] }
 
 /** Weighs the job against every other customer the agent is talking to: money, distance, free time and stars. */
 function choose(j: Job): Choice {
   const starsOf = (name: string) => state.customers[name]?.rating ?? 4
   const others = state.talks.slice(0, 2).filter(x => x.id !== j.id && x.status !== 'agreed') // the two on the home screen
   const no = others.flatMap(x => {
+    if (broken(x)) return [{ x, no: 'terms' as WhyNot }]
     if (clash(x.at, x.at + x.guess * 60 * MIN, x.id)) return [{ x, no: 'busy' as WhyNot }]
     const loss: [WhyNot, number][] = [['pay', j.rate - x.rate], ['far', (x.km - j.km) * PER_KM], ['stars', (starsOf(j.customer[0]) - starsOf(x.customer[0])) * PER_STAR]]
     const worst = loss.sort((a, b) => b[1] - a[1])[0]
@@ -246,14 +289,15 @@ function choose(j: Job): Choice {
   if (others.every(x => x.km > j.km)) yes.push('near')
   yes.push('free')
   if (state.customers[j.customer[0]]?.paysOnTime) yes.push('trust')
-  return { yes, others: no.map(({ x, no }) => ({ id: x.id, customer: x.customer, trade: x.trade, rate: x.rate, km: x.km, no })) }
+  return { yes, terms: state.me.terms, others: no.map(({ x, no }) => ({ id: x.id, customer: x.customer, trade: x.trade, rate: x.rate, km: x.km, no })) }
 }
 
 /** Marks one top pick: the customer who agreed, or the best of the others until a new one has named a price. */
 function withTop(list: Talk[], fresh = ''): Talk[] {
-  const worth = (x: Talk) => x.rate - x.km * PER_KM + (state.customers[x.customer[0]]?.rating ?? 4) * PER_STAR
-  const best = list.find(x => x.status === 'agreed') ?? list.filter(x => x.id !== fresh && !x.stuck && x.status !== 'low').sort((a, b) => worth(b) - worth(a))[0]
-  return list.map(x => ({ ...x, top: x === best }))
+  const worth = (x: Talk) => x.rate * (wants('pay') ? 2 : 1) - x.km * PER_KM * (wants('near') ? 2 : 1) + (state.customers[x.customer[0]]?.rating ?? 4) * PER_STAR * (wants('stars') ? 2 : 1)
+  const why = (x: Talk) => (x.status === 'agreed' || state.jobs.some(j => j.id === x.id) ? undefined : broken(x))
+  const best = list.find(x => x.status === 'agreed') ?? list.filter(x => x.id !== fresh && !why(x) && !x.stuck && x.status !== 'low').sort((a, b) => worth(b) - worth(a))[0]
+  return list.map(x => ({ ...x, top: x === best, breaks: why(x) }))
 }
 
 function setTalk(j: Job, status: 'talking' | 'agreed' | null) {
@@ -295,7 +339,7 @@ function start(jid: string) {
   if (!j) return
   const w = pickWorker(j)
   if (!w) { patch(jid, { phase: 'none', workerId: '' }); scout(jid, true); if (j.mine) toCustomer({ kind: 'none_found', jobId: jid }); return }
-  patch(jid, { phase: 'talking', workerId: w, km: workerById(w).km, topics: topicsFor(j), bids: makeBids(j.fair, j.budget), shown: 0, shaken: false, hours: 0, price: 0, workerYes: false, customerYes: false })
+  patch(jid, { phase: 'talking', workerId: w, km: workerById(w).km, topics: topicsFor(j, w), bids: makeBids(j.fair, j.budget, w === ME && wants('pay')), shown: 0, shaken: false, hours: 0, price: 0, workerYes: false, customerYes: false })
   scout(jid)
   if (w === ME) setTalk(job(jid)!, 'talking')
   talk(jid)
@@ -400,8 +444,10 @@ export const backend: Backend & {
   repeat(jid, every) { patch(jid, { repeat: every }) },
 
   setAvailable(yes) { set(s => ({ me: { ...s.me, available: yes } })) },
+  async hearTerms(words) { await wait(700); return termsIn(words) },
+  setTerms(terms, ownTerms) { set(s => ({ me: { ...s.me, terms, ownTerms } })); set(s => ({ talks: withTop(s.talks) })) },
   setUpWorker(trade, target) {
-    set(s => ({ me: { ...s.me, trade, target, verified: false, isNew: true, jobsDone: 0 }, jobs: s.jobs.filter(j => j.workerId !== ME), talks: [], workerFeed: [] }))
+    set(s => ({ me: { ...s.me, trade, target, verified: false, isNew: true, jobsDone: 0, terms: [], ownTerms: [] }, jobs: s.jobs.filter(j => j.workerId !== ME), talks: [], workerFeed: [] }))
   },
   workerAnswer(jid, yes, hours) {
     const j = job(jid)

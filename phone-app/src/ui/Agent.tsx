@@ -88,11 +88,11 @@ export function TalkScreen({ id }: { id: string }) {
   const s = useBackend(); const t = useT(); const p = usePhone()
   const x = s.talks.find(y => y.id === id); const j = s.jobs.find(y => y.id === id)
   const offer = j?.phase === 'offer' && !j.workerYes
-  const no = myOffer(s)?.why?.others.find(o => o.id === id)
+  const no = x?.breaks ?? myOffer(s)?.why?.others.find(o => o.id === id)?.no // a condition not met, or a better job elsewhere
   return (
     <Screen title={t('agents_talking')} foot={offer ? <Btn onClick={() => p.replace('offer', id)}>{t('see_job')}</Btn> : <Btn kind="soft" onClick={() => p.back()}>{t('ok')}</Btn>}>
       {j?.bids.length ? <JobBargain j={j} side="worker" /> : x ? <LiveTalk x={x} over={!!no} /> : <p className="empty">{t('agent_looking')}</p>}
-      {no ? <div className="tip"><AgentFace side="worker" size={40} /><p><strong>{t('why_left')}</strong>{t(`no_${no.no}` as Key)}</p></div> : <p className="center lead">{t('can_close')}</p>}
+      {no ? <div className="tip"><AgentFace side="worker" size={40} /><p><strong>{t('why_left')}</strong>{t(`no_${no}` as Key)}</p></div> : <p className="center lead">{t('can_close')}</p>}
     </Screen>
   )
 }
@@ -130,7 +130,7 @@ export function replyLine(r: AgentReply, t: T, s: State): string {
     default: return t(`a_${r.kind}` as Key)
   }
 }
-const ASK: Record<Role, Key[]> = { worker: ['q_earned', 'q_best', 'q_off', 'q_target'], customer: ['q_painter', 'q_tap', 'q_status'] }
+const ASK: Record<Role, Key[]> = { worker: ['q_earned', 'q_best', 'q_off', 'q_target', 'my_terms'], customer: ['q_painter', 'q_tap', 'q_status'] }
 
 /** Talk to your own agent by voice, by tapping a ready question, or by typing. */
 export function AgentScreen({ listen }: { listen: boolean }) {
@@ -146,15 +146,15 @@ export function AgentScreen({ listen }: { listen: boolean }) {
     p.set({ chat: [...p.get().chat, { r }] }); setBusy(false)
     speak([{ text: replyLine(r, t, backend.get()) }], lang, key)
   }
-  const mic = useMic(lang, send)
-  const tapMic = () => { hush(); if (mic.on) mic.stop(); else if (!mic.start()) p.toast(t('no_mic')) }
+  const mic = useMic(lang, words => send(words), why => p.toast(t(`mic_${why}` as Key)))
+  const tapMic = () => { hush(); if (mic.on) mic.stop(); else mic.start() }
   const first = useRef(listen)
   useEffect(() => { if (first.current) { first.current = false; tapMic() } return () => hush(key) }, []) // opened from the mic button
-  useEffect(() => { if (mic.failed) p.toast(t('no_mic')) }, [mic.failed])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [chat.length, busy])
   const act = (r: AgentReply) => {
     if (r.kind === 'best') return p.go('offer', r.jobId)
     if (r.kind === 'status') return p.go('job', r.jobId)
+    if (r.kind === 'terms') return p.go('terms')
     p.set({ draft: { ...emptyDraft(), trade: r.trade!, sample: r.trade, guess: r.guess!, addons: r.addons!, safety: r.safety!, at: r.at!, budget: r.amount ?? null, note: r.note ?? '' } }); p.go('check')
   }
   const hello = t(p.role === 'worker' ? 'a_hello_w' : 'a_hello_c')
@@ -166,9 +166,9 @@ export function AgentScreen({ listen }: { listen: boolean }) {
           {text.trim() ? <button type="submit" className="mic" aria-label={t('send')}><PaperPlane className="flip" /></button> : <button type="button" className={`mic ${mic.on ? 'on' : ''}`} aria-label={t('speak')} onClick={tapMic}><Microphone weight="fill" /></button>}
         </form>}>
         <button type="button" className={`bigorb ${mic.on ? 'on' : ''}`} onClick={tapMic} aria-label={t('speak')}><AgentFace side={p.role} size={chat.length ? 56 : 84} mood={mic.on ? 'happy' : 'awake'} /></button>
-        <p className="center lead">{mic.on ? t('listening') : hello}</p>
+        <p className="center lead">{mic.on ? mic.partial || t('listening') : hello}</p>
         {chat.map((m, i) => m.me ? <p key={i} className="msg me" dir="auto">{m.me}</p> : (
-          <div key={i} className="msg bot"><p>{replyLine(m.r!, t, s)}</p>{['best', 'draft', 'status'].includes(m.r!.kind) && <button type="button" onClick={() => act(m.r!)}>{t('see_job')}<CaretRight className="flip" /></button>}</div>
+          <div key={i} className="msg bot"><p>{replyLine(m.r!, t, s)}</p>{['best', 'draft', 'status', 'terms'].includes(m.r!.kind) && <button type="button" onClick={() => act(m.r!)}>{t(m.r!.kind === 'terms' ? 'my_terms' : 'see_job')}<CaretRight className="flip" /></button>}</div>
         ))}
         {busy && <div className="msg bot"><i className="dots"><b /><b /><b /></i></div>}
         <div className="asks">{ASK[p.role].map(k => <button type="button" key={k} onClick={() => send(t(k))}>{t(k)}</button>)}</div>

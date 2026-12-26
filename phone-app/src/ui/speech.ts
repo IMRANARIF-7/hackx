@@ -92,24 +92,53 @@ export function useSpeaking(key: symbol) {
   return current === key
 }
 
-type Rec = { lang: string; onresult: (e: { results: { 0: { transcript: string } }[] }) => void; onerror: () => void; onend: () => void; start(): void; stop(): void }
+type Heard = { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }
+type Rec = { lang: string; interimResults: boolean; maxAlternatives: number; onresult: (e: Heard) => void; onerror: (e?: { error?: string }) => void; onend: () => void; onstart: () => void; start(): void; stop(): void; abort?(): void }
 const W = (typeof window !== 'undefined' ? window : {}) as unknown as { SpeechRecognition?: new () => Rec; webkitSpeechRecognition?: new () => Rec }
 const SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
+/** Tried in turn: not every phone understands Urdu, but Hindi sounds the same. */
+const EARS: Record<Lang, string[]> = { ur: ['ur-PK', 'hi-IN', 'en-IN'], roman: ['ur-PK', 'hi-IN', 'en-IN'], en: ['en-US'] }
 
-/** Listens once and hands back the words. `start` returns false when this browser cannot listen. */
-export function useMic(lang: Lang, onText: (words: string) => void) {
-  const [on, setOn] = useState(false); const [failed, setFailed] = useState(0)
-  const rec = useRef<Rec | null>(null); const cb = useRef(onText); cb.current = onText
-  useEffect(() => () => { const r = rec.current; if (r) { r.onresult = () => {}; r.stop() } }, [])
-  const start = () => {
-    if (!SR) return false
-    try {
-      const r = new SR(); rec.current = r; r.lang = lang === 'en' ? 'en-US' : 'ur-PK'
-      r.onresult = e => cb.current(e.results[0][0].transcript)
-      r.onerror = () => { setOn(false); setFailed(n => n + 1) } // not allowed, or nothing heard
-      r.onend = () => setOn(false)
-      r.start(); setOn(true); return true
-    } catch { return false }
+/** Why nothing was heard. `blocked`: the mic is not allowed on this page. `quiet`: no words came. `none`: no internet, no mic, or this browser cannot listen. */
+export type MicTrouble = 'blocked' | 'quiet' | 'none'
+const troubleOf = (error?: string): MicTrouble => (error === 'not-allowed' || error === 'service-not-allowed' ? 'blocked' : error === 'no-speech' || error === 'aborted' ? 'quiet' : 'none')
+
+/** Listens once and hands back the words, best guess first, then the other guesses. `partial` holds the words while the person is still speaking. */
+export function useMic(lang: Lang, onText: (words: string, others: string[]) => void, onTrouble?: (why: MicTrouble) => void) {
+  const [on, setOn] = useState(false); const [failed, setFailed] = useState(0); const [partial, setPartial] = useState('')
+  const rec = useRef<Rec | null>(null); const limit = useRef(0); const cb = useRef(onText); cb.current = onText; const bad = useRef(onTrouble); bad.current = onTrouble
+  const drop = () => { clearTimeout(limit.current); const r = rec.current; rec.current = null; if (r) { r.onresult = r.onerror = r.onend = () => {}; if (r.abort) r.abort(); else r.stop() } }
+  useEffect(() => drop, [])
+  const trouble = (why: MicTrouble) => { if (why !== 'quiet') setFailed(n => n + 1); bad.current?.(why) }
+  /** Some browsers say they can listen and then never answer. */
+  const giveUp = (ms: number, why: MicTrouble) => { clearTimeout(limit.current); limit.current = window.setTimeout(() => { drop(); setOn(false); setPartial(''); trouble(why) }, ms) }
+  const listen = (ear: number, again: boolean) => {
+    const r = new SR!(); rec.current = r; r.lang = EARS[lang][ear]; r.interimResults = true; r.maxAlternatives = 5
+    let words = ''; let others: string[] = []; let error: string | undefined
+    r.onstart = () => giveUp(15000, 'quiet')
+    r.onresult = e => {
+      const all = Array.from(e.results)
+      words = all.map(x => x[0].transcript).join(' ').trim(); others = all.length === 1 ? Array.from(all[0]).slice(1).map(x => x.transcript) : []
+      setPartial(words)
+      if (all.every(x => x.isFinal)) r.stop()
+    }
+    r.onerror = e => { error = e?.error ?? 'unknown' }
+    r.onend = () => { // always comes last, after the words or after the error
+      if (rec.current !== r) return
+      rec.current = null; clearTimeout(limit.current)
+      if (!words && error === 'language-not-supported' && EARS[lang][ear + 1]) return listen(ear + 1, again)
+      if (!words && error === 'aborted' && again) { setTimeout(() => { if (!rec.current) try { listen(ear, false) } catch { setOn(false); trouble('none') } }, 250); return } // the speaker was still letting go
+      setOn(false); setPartial('')
+      if (words) cb.current(words, others); else trouble(error ? troubleOf(error) : 'quiet')
+    }
+    r.start(); setOn(true); giveUp(20000, 'none') // long enough to answer the browser's question about the mic
   }
-  return { on, failed, can: !!SR, start, stop: () => rec.current?.stop() }
+  const start = () => {
+    if (!SR) { trouble('none'); return }
+    drop(); setPartial('')
+    try { listen(0, true) } catch { drop(); setOn(false); trouble('none') }
+  }
+  /** Ends listening; words already heard still count. */
+  const stop = () => rec.current?.stop()
+  return { on, failed, partial, can: !!SR, start, stop }
 }
