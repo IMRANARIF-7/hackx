@@ -1,6 +1,6 @@
 // A new job, handled by the worker's agent in its chat: it tells the job, asks for the hours, and the worker only confirms.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { backend } from '../backend/mock'
+import { backend, MIN_HOURS } from '../backend/mock'
 import type { Job } from '../backend/types'
 import type { Key } from '../i18n'
 import { useBackend, usePhone, useT } from '../phone'
@@ -37,7 +37,7 @@ export function OfferChat({ j, asker }: { j: Job; asker: ReactNode }) {
   useEffect(() => { hush(); say(...(j.workerYes ? [t('asking_customer')] : [...details, t('ask_hours')])); return () => hush(key) }, [])
   useEffect(() => { if (msgs.length > 1 || j.workerYes) end.current?.scrollIntoView({ block: 'end' }) }, [msgs.length, busy, j.workerYes])
 
-  const pickHours = (h: number) => { setHours(h); setStep('confirm'); add({ me: t.hours(h) }, { bot: sumUp(h), sum: true }); say(sumUp(h)) }
+  const pickHours = (said: number) => { const h = Math.max(MIN_HOURS, said); setHours(h); setStep('confirm'); add({ me: t.hours(h) }, { bot: sumUp(h), sum: true }); say(sumUp(h)) }
   /** The bar stays on screen after the question, so the hours can still change. The agent then corrects its last line. */
   const slide = (h: number) => { setHours(h); if (step === 'hours') return; hush(key); setMsgs(x => { const at = x.map(m => !!m.sum).lastIndexOf(true); return x.map((m, i) => (i === at ? { bot: sumUp(h), sum: true } : i === at - 1 ? { me: t.hours(h) } : m)) }) }
   const yes = () => { add({ me: t('accept') }); say(t('asking_customer')); backend.workerAnswer(j.id, true, hours) }
@@ -59,7 +59,7 @@ export function OfferChat({ j, asker }: { j: Job; asker: ReactNode }) {
     <div className="screen agentscreen offerchat">
       <Screen title={t('my_agent')} reader={false} foot={j.workerYes ? <Btn kind="soft" onClick={() => p.tab('home')}>{t('ok')}</Btn> : <>
         <button type="button" className={`talkmic ${mic.on ? 'on' : ''}`} onClick={tapMic}><Microphone weight="fill" /><span dir="auto">{mic.on ? mic.partial || t('listening') : t('answer_by_voice')}</span></button>
-        <Stepper label={t('ask_hours')} value={hours} min={1} max={MAX_HOURS} step={1} onChange={slide} show={t.hours(hours)} />
+        <Stepper label={t('ask_hours')} value={hours} min={MIN_HOURS} max={MAX_HOURS} step={1} onChange={slide} show={t.hours(hours)} />
         {step === 'hours' ? <div className="yesno first"><button type="button" className="no" onClick={no}><X weight="bold" /><span>{t('refuse')}</span></button><button type="button" className="okhours" onClick={() => pickHours(hours)}><Check weight="bold" /><span>{t('ok')}</span></button></div>
           : <YesNo big yes={t('accept')} no={t('refuse')} onYes={yes} onNo={no} />}
       </>}>

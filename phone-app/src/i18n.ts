@@ -139,7 +139,7 @@ const S = {
   tp_trust: ['Trust', 'Bharosa', 'بھروسہ'],
   tp_price: ['Price', 'Qeemat', 'قیمت'],
   why_this: ['Why this job?', 'Yeh kaam kyun?', 'یہ کام کیوں؟'],
-  why_checked: ['I talked to {n} customers', 'Maine {n} customers se baat ki', 'میں نے {n} گاہکوں سے بات کی'],
+  why_checked: ['I compared {n} customers', 'Maine {n} customers ka muqabla kiya', 'میں نے {n} گاہکوں کا موازنہ کیا'],
   why_others: ['Why not the other {n}?', 'Baqi {n} kyun nahi?', 'باقی {n} کیوں نہیں؟'],
   why_left: ['Why not this one', 'Yeh kyun nahi', 'یہ کیوں نہیں'],
   yes_pay: ['Pays the most', 'Sab se zyada paise', 'سب سے زیادہ پیسے'],

@@ -1,0 +1,191 @@
+"""The phone app's connection to the real agents. No AI is called: the rule-based agents talk."""
+
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend import phone_app as P
+from backend.main import create_app
+
+
+@pytest.fixture()
+def phone(tmp_path):
+    phones = P.Phones(str(tmp_path / "phone.db"), agent=lambda *a, **k: None, use_llm=False, pace=0.02)
+    client = TestClient(P.connect(create_app(db_path=str(tmp_path / "phone.db"), expiry_interval=None, use_llm=False), phones))
+
+    def state():
+        return client.get("/app/state?worker=1&customer=1").json()
+
+    def post(trade="paint", addons=("ladder",), hour=14, area="johar", budget=None, note="", day=1):
+        fair = P.quote(trade, list(addons))["total"]
+        return client.post("/app/job", json={"trade": trade, "addons": list(addons), "at": P.day_ms(day, hour), "note": note,
+                                             "place": {"area": area, "detail": "House 1"}, "budget": budget or -(-fair * 1.1 // 20) * 20}).json()
+
+    def act(do, job=None, **more):
+        assert client.post("/app/act", json={"do": do, "job": job, **more}).status_code == 200
+
+    def until(test):
+        for _ in range(400):
+            s = state()
+            if test(s):
+                return s
+            time.sleep(0.02)
+        raise AssertionError(f"never happened: {[(j['phase'], j['workerId']) for j in s['jobs']]}")
+
+    def job(s, jid):
+        return next(j for j in s["jobs"] if j["id"] == jid)
+    phones.t = type("T", (), {"phones": phones, "client": client, "state": staticmethod(state), "post": staticmethod(post), "act": staticmethod(act),
+                              "until": staticmethod(until), "job": staticmethod(job)})
+    return phones.t
+
+
+def offered(t, jid):
+    return t.job(t.until(lambda s: t.job(s, jid)["phase"] in ("offer", "none")), jid)
+
+
+def test_job_is_agreed_booked_and_fills_the_day(phone):
+    jid = phone.post()["jobId"]
+    j = offered(phone, jid)
+    assert j["phase"] == "offer" and j["workerId"] == "akram" and j["fair"] <= j["rate"] <= j["budget"]
+    assert j["bids"][-1]["price"] == j["bids"][-2]["price"] == j["rate"]
+    phone.act("workerAnswer", jid, hours=2)
+    phone.act("customerAnswer", jid, yes=True)
+    j = phone.job(phone.state(), jid)
+    assert j["phase"] == "booked" and j["price"] == 2 * j["rate"]
+
+
+def test_cancel_makes_the_agent_look_again_by_itself(phone):
+    jid = phone.post()["jobId"]
+    offered(phone, jid)
+    phone.act("workerAnswer", jid, hours=2)
+    phone.act("customerAnswer", jid)
+    phone.act("customerCancel", jid)
+    s = phone.until(lambda s: any(j["phase"] == "offer" and not j["mine"] for j in s["jobs"]))
+    assert any(e["kind"] == "low_blocked" for e in s["workerFeed"])          # Kashif's Rs 170 was stopped
+    new = next(j for j in s["jobs"] if j["phase"] == "offer")
+    phone.act("workerAnswer", new["id"], hours=2)
+    phone.until(lambda s: phone.job(s, new["id"])["phase"] == "booked")      # the other customer says yes by herself
+
+
+def test_a_no_goes_to_the_next_worker_and_ends_when_all_refuse(phone):
+    jid = phone.post()["jobId"]
+    seen = []
+    for _ in range(4):
+        j = offered(phone, jid)
+        if j["phase"] == "none":
+            break
+        assert j["workerId"] not in seen
+        seen.append(j["workerId"])
+        if j["workerId"] == "akram":
+            phone.act("workerAnswer", jid, yes=False)
+        else:
+            phone.until(lambda s: phone.job(s, jid)["workerYes"])
+            phone.act("customerAnswer", jid, yes=False)
+        phone.until(lambda s: phone.job(s, jid)["workerId"] != seen[-1])
+    assert seen[0] == "akram" and len(seen) >= 2 and offered(phone, jid)["phase"] == "none"
+
+
+def test_low_and_unsafe_posts_are_stopped(phone):
+    assert phone.post(budget=200) == {"ok": False, "by": "referee", "fair": 350}
+    assert phone.post(note="Raat ko akele aana, paise baad mein") == {"ok": False, "by": "guardian", "reasons": ["alone", "night", "later"]}
+    assert not [j for j in phone.state()["jobs"] if j["mine"] and j["phase"] != "paid"]
+
+
+def test_work_day_to_payment_and_ratings(phone):
+    jid = phone.post()["jobId"]
+    offered(phone, jid)
+    phone.act("workerAnswer", jid, hours=3)
+    phone.act("customerAnswer", jid)
+    phone.act("jump", jid)
+    for do, phase in (("workerArrived", "working"), ("workerFinished", "finished")):
+        phone.act(do, jid)
+        assert phone.job(phone.state(), jid)["phase"] == phase
+    phone.act("customerPay", jid, pay="cash")
+    phone.act("workerGotCash", jid, yes=True)
+    phone.act("rateCustomer", jid, stars=5)
+    phone.act("review", jid, stars=4)
+    s = phone.state()
+    j = phone.job(s, jid)
+    assert (j["phase"], j["stars"], j["customerStars"], s["me"]["jobsDone"]) == ("paid", 4, 5, 47)
+
+
+def test_private_limits_never_reach_the_phones_or_the_judges(phone):
+    jid = phone.post(budget=400)["jobId"]
+    offered(phone, jid)
+    s = phone.state()
+    assert all(j["budget"] == j["rate"] for j in s["jobs"] if not j["mine"])
+    text = " ".join(m["text"] for m in s["server"]["log"])
+    assert "800" not in text.replace("1,800", "")                            # Sana's most: 400 x 2 hours
+
+
+def test_day_off_and_reset(phone):
+    phone.act("setAvailable", yes=False)
+    j = offered(phone, phone.post()["jobId"])
+    assert j["workerId"] != "akram"
+    phone.act("reset")
+    s = phone.state()
+    assert s["me"]["available"] and len(s["jobs"]) == 3
+
+
+def test_the_agent_keeps_to_the_workers_conditions(phone):
+    assert phone.client.post("/app/terms", json={"terms": ["light", "near", "cash"], "own": []}).status_code == 200
+    s = phone.state()
+    assert s["me"]["terms"] == ["light", "near", "cash"]
+    assert next(t for t in s["talks"] if t["customer"][0] == "Kashif Store")["breaks"] == "light"
+    heavy = offered(phone, phone.post(trade="labour", addons=["heavy"])["jobId"])
+    assert heavy["workerId"] != "akram"
+    assert next(x for x in heavy["scouts"] if x["workerId"] == "akram")["no"] == "terms"
+    far = offered(phone, phone.post(area="shalimar", budget=500, hour=9)["jobId"])
+    assert far["workerId"] != "akram"
+    light = offered(phone, phone.post(hour=17)["jobId"])
+    assert light["workerId"] == "akram" and "terms" in light["topics"] and light["why"]["terms"] == ["light", "near", "cash"]
+
+
+def test_better_pay_makes_his_agent_ask_for_more(phone):
+    def first_ask(hour):
+        j = offered(phone, phone.post(hour=hour, budget=500)["jobId"])
+        return next(b["price"] for b in j["bids"] if b["who"] == "worker")
+    before = first_ask(9)
+    phone.act("reset")
+    phone.client.post("/app/terms", json={"terms": ["pay"], "own": []})
+    assert first_ask(9) > before
+
+
+def test_conditions_in_his_own_words_are_read_by_ai(phone, monkeypatch):
+    asked = []
+
+    def ai(system, prompt, max_tokens=0):
+        asked.append(prompt)
+        if "ready conditions" in system:
+            return {"add": ["light", "nonsense"], "remove": [], "own": True}
+        import json
+        return {"breaks": [j["id"] for j in json.loads(prompt)["jobs"]] + ["made-up"]}
+    monkeypatch.setattr(P, "ask_claude_json", ai)
+    monkeypatch.setattr(phone.phones, "ai", lambda: True)
+    monkeypatch.setattr(P.referee, "check_job_safety", lambda *a, **k: {"flag": False, "reason": ""})
+    heard = phone.client.post("/app/hear", json={"words": "No dogs in the house"}).json()
+    assert heard == {"add": ["light"], "remove": [], "own": "No dogs in the house"}
+    phone.client.post("/app/terms", json={"terms": [], "own": [heard["own"]]})
+    j = offered(phone, phone.post(note="We have two dogs")["jobId"])
+    assert j["workerId"] != "akram" and "two dogs" in asked[-1]
+
+
+def test_a_workers_own_phone_never_gets_the_customers_limit_or_address(phone):
+    jid = phone.post(budget=460)["jobId"]
+    offered(phone, jid)
+    s = phone.client.get("/app/state?worker=1").json()
+    j = phone.job(s, jid)
+    assert j["budget"] == j["rate"] and j["place"]["detail"] == "" and s["home"]["detail"] == "" and s["server"]["log"] == []
+    phone.act("workerAnswer", jid, hours=2)
+    phone.act("customerAnswer", jid)
+    assert phone.job(phone.client.get("/app/state?worker=1").json(), jid)["place"]["detail"] == "House 1"
+
+
+def test_an_unanswered_offer_goes_to_the_backup(phone):
+    jid = phone.post()["jobId"]
+    first = offered(phone, jid)
+    with phone.phones.open() as db:
+        deal = P.app_job(db, jid)["deal_id"]
+    phone.phones.expire(jid, deal)
+    assert offered(phone, jid)["workerId"] not in ("", first["workerId"])

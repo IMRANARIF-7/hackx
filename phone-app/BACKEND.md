@@ -1,5 +1,8 @@
 # Poori Dihari: connecting the backend
 
+## Already connected
+`src/backend/server.ts` is that file for this repo's backend: it reads `GET /app/state` from `backend/phone_app.py` once a second. `npm run connected` builds the app with it into `../frontend/connected.html`. `npm run build` still makes the scripted version. The rest of this page explains the contract.
+
 ## Start here
 1. `src/backend/types.ts` is the contract: `State` is everything the screens read, `Backend` is everything they call.
 2. `src/backend/mock.ts` fulfils it with scripted answers. Write a new file that exports `backend`, `workerById`, `ADDONS`, `safetyFor`, `usualFor` and `isSample` (demo only: return `false`), and change the imports from `backend/mock`.

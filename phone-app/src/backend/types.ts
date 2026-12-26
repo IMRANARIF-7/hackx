@@ -117,7 +117,7 @@ export interface FeedItem {
   workerId?: WorkerId
 }
 
-export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; breaks?: Term; bids: Bid[] } // breaks: the worker's condition this customer does not meet. top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
+export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; breaks?: Term | 'terms'; bids: Bid[] } // breaks: the worker's condition this customer does not meet ('terms': one in his own words). top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
 
 export interface State {
   home: Place // where the customer's last job was, offered again next time

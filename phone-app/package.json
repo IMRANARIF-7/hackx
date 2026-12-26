@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
+    "connected": "tsc --noEmit && vite build --mode connected && node -e \"fs.copyFileSync('dist-connected/index.html','../frontend/connected.html')\"",
     "pages": "npm run build && node -e \"fs.mkdirSync('docs',{recursive:true});fs.copyFileSync('dist/index.html','docs/index.html')\"",
     "preview": "vite preview --host"
   },

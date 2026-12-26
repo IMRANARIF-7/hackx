@@ -45,21 +45,29 @@ flowchart LR
 
 AI proposes and code decides. If Claude is not available, simple rules take over so the service keeps working. The badge at the top of the live screen shows which one is running.
 
-## Two ways to see it
+## Three ways to see it
 
-### 1. Phone app prototype
+### 1. The phone app, connected to the real agents
 
-`frontend/index.html` shows the full design for workers and customers, in Urdu, Roman Urdu and English, with read-aloud. Open the file in Chrome, or start the server and go to http://127.0.0.1:8000
+```bash
+uvicorn backend.phone_app:app
+```
 
-**The people are samples and the agents' replies are scripted.** It is not connected to the backend yet.
+Open http://127.0.0.1:8000/app/#both for the customer's and the worker's phone side by side. Every price, match, message and booking comes from the backend and its database. The panel on the left shows what the agents really wrote, and says whether AI or the backup rules wrote it.
 
-1. Choose **English**, then **Both phones**.
+1. Choose **English**. On the worker's phone, tap **Tell your terms** and pick a few. His agent turns down work that breaks them.
 2. On the customer's phone, tap **Take a photo**, pick the first sample, tap **Next** three times, then **Send my agent**.
-3. Tap **Close both apps**. After about 20 seconds the deal arrives on the worker's phone.
-4. Say yes on both phones. The worker's day is full.
+3. Say yes on both phones. The worker's day is full.
+4. Cancel as the customer. The worker's agent looks for another job by itself.
 5. Try **Try a low price** and **Try an unsafe post** to see them blocked.
 
-### 2. Live agents, connected to the backend
+The people are samples. Payments, logins and ID checks are not connected. The six sample photos have a known answer; a photo from a real camera is read by AI.
+
+### The same app without a server
+
+`index.html` (and `frontend/index.html`) opens straight in Chrome and shows the full design in Urdu, Roman Urdu and English. **In this version the agents' replies are scripted.** `uvicorn backend.main:app` also serves it at http://127.0.0.1:8000
+
+### 3. The live agent screen
 
 ![The live screen](docs/live-agents.png)
 
@@ -72,7 +80,7 @@ Start the server and go to http://127.0.0.1:8000/live/. This simpler screen runs
 
 ## Fair pay
 
-The fair minimum uses Punjab's minimum wage (Rs 40,000 a month, about Rs 192 an hour), then adds for skill, hard conditions and travel over 5 km. Every job pays for at least two hours. See `backend/fair_pay.py`. The phone app prototype uses a sample base rate of Rs 250 an hour instead.
+The fair minimum uses Punjab's minimum wage (Rs 40,000 a month, about Rs 192 an hour), then adds for skill, hard conditions and travel over 5 km. Every job pays for at least two hours. See `backend/fair_pay.py`. The connected phone app uses the same rule. Only the scripted version uses a sample base rate of Rs 250 an hour.
 
 ## Responsible AI
 
@@ -87,13 +95,14 @@ The fair minimum uses Punjab's minimum wage (Rs 40,000 a month, about Rs 192 an 
 - This is a prototype. The workers, customers and jobs are sample data, and we do not have an NGO partner yet.
 - There is no login, so the demo lets you switch between people. Real use needs accounts and secure access.
 - Distances are straight lines between areas, not road routes.
-- The phone app is not connected to the backend yet, so its agents are scripted.
+- In the connected phone app, one customer (Sana) and one worker (Akram) have phones. Everyone else is played by the server.
+- Conditions a worker gives in his own words are checked by AI, so they need a key. The eight ready ones are checked by code.
 - On the live screen, Urdu covers only the worker's labels.
 - No payments are handled.
 
 ## Next steps
 
-Connect the phone app to the backend, add accounts and ID checks, pilot with one NGO in one area, then measure extra paid hours per worker.
+Add accounts and ID checks, pilot with one NGO in one area, then measure extra paid hours per worker.
 
 # Setup
 
@@ -123,10 +132,10 @@ Without a key everything still runs: the agents fall back to the built-in rules 
 ## Start the server
 
 ```bash
-uvicorn backend.main:app --reload
+uvicorn backend.phone_app:app
 ```
 
-Open http://127.0.0.1:8000 for the phone app, http://127.0.0.1:8000/live/ for the live agents, or http://127.0.0.1:8000/docs for the interactive API. Useful calls, in order:
+Open http://127.0.0.1:8000/app/#both for the connected phone app, http://127.0.0.1:8000 for the scripted one, http://127.0.0.1:8000/live/ for the live agents, or http://127.0.0.1:8000/docs for the interactive API. Useful calls, in order:
 
 | Step | Call |
 |---|---|
@@ -175,10 +184,11 @@ Open the `https://...` address it prints. On a shared Wi-Fi you can instead run 
 
 ## Layout
 
-- `frontend/` the phone app prototype (built React app in one file)
+- `phone-app/` the phone app's source (React). `npm run build` makes the scripted version, `npm run connected` makes `frontend/connected.html`
+- `frontend/` the built phone app: `connected.html` (real agents) and `index.html` (scripted)
 - `web/` the live agent screen (HTML, CSS and JavaScript, no build step)
 - `docs/` slides and screenshots
-- `backend/` API (`main.py`), database (`db.py`), seed data, fair-pay rules, matching, deals, notifications
+- `backend/` API (`main.py`), the phone app's connection (`phone_app.py`), database (`db.py`), seed data, fair-pay rules, matching, deals, notifications
 - `agents/` Claude wrapper (`llm.py`), worker agent, customer agent, referee, negotiation engine
 - `vision/` photo-to-job scoping
 - `scripts/` demo runner and photo script

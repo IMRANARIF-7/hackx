@@ -3,6 +3,10 @@ import { addDays, atHour, BUSY, dayStart, MIN, nowOf, ringDay, sameDay } from '.
 import type { Addon, AgentReply, Backend, Bid, Choice, FeedItem, HeardTerms, Job, PhotoReading, Quote, SafetyNote, Scout, State, Talk, Term, StopReason, Topic, Trade, WhyNot, WhyYes, Worker } from './types'
 
 export const ME = 'akram'
+/** server.ts says true. Screens use this to be honest about what is scripted. */
+export const CONNECTED: boolean = false
+export const MIN_HOURS: number = 1
+export const proof = () => ({ ai: false, reachable: true, log: [] as import('./server').LogLine[] })
 
 export const WORKERS: Worker[] = [
   { id: ME, name: ['Akram', 'Akram', 'اکرم'], trades: ['paint', 'labour'], jobsDone: 46, rating: 4.8, verified: true, km: 1.2, look: 0 },
@@ -97,7 +101,7 @@ const TERM_WORDS: [Term, RegExp, RegExp?][] = [
 ]
 const NOT = /\bnah?[iy]n?\b|\bna\b|\bmat\b|\bno\b|\bnot\b|n't\b|without|baghair|نہیں|نہ(?=\s|$)|مت(?=\s|$)|بغیر|नहीं|मत(?=\s|$)|बग़ैर|बिना/
 /** Stands in for the language model: finds the worker's conditions in what they said. "Bhaari kaam bhi theek hai" takes light work off again. */
-function termsIn(said: string): HeardTerms {
+export function termsIn(said: string): HeardTerms {
   const w = said.toLowerCase().normalize('NFC'); const off = /hata|nikal|khatam|remove|cancel|ہٹا|نکال|ختم|हटा|निकाल|खत्म|ख़त्म/.test(w)
   const add: Term[] = []; const remove: Term[] = []
   for (const part of w.split(/[,،.۔]|\baur\b|\band\b|\blekin\b|\bbut\b|\sاور\s|\sلیکن\s|\sऔर\s|\sलेकिन\s/)) for (const [x, good, bad] of TERM_WORDS) {

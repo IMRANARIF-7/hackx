@@ -1,6 +1,6 @@
 import { CaretRight, Check, Clock, MapPin, MapTrifold, Phone as PhoneIcon, SpeakerHigh, Stop, Wallet } from '../ui/icons'
 import { useEffect, useRef, useState } from 'react'
-import { backend, workerById, isSample } from '../backend/mock'
+import { backend, CONNECTED, workerById, isSample } from '../backend/mock'
 import type { Job, Talk, WhyNot } from '../backend/types'
 import { clock, dayName, dayStart, MIN, nowOf, ringDay, sameDay, whenName } from '../when'
 import { CONFIG } from '../config'
@@ -48,7 +48,7 @@ function Home() {
   const offer = myOffer(s)
   const full = left === 0
   const talks = s.talks.slice(0, 2) // never more than two on the home screen
-  const top = talks.find(x => x.top); const fits = talks.filter(x => !x.breaks).length
+  const top = talks.find(x => x.top); const fits = talks.filter(x => !x.breaks && (!CONNECTED || x.status === 'talking')).length
   const resting = !s.me.available || full || !s.me.verified
   const agentLine = !s.me.verified ? t('agent_waits_ngo') : full ? t('agent_done') : !s.me.available ? t('agent_resting') : offer ? t('best_found') : fits ? talkLine(t, fits) : t('agent_looking')
   return (

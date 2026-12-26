@@ -4,13 +4,13 @@
 A non-profit platform that gets daily-wage workers in Lahore a full day of fairly paid work. Every worker and every customer has an AI agent. People give their inputs once. The agents negotiate with each other using A2A-style messages. A referee blocks unfair deals. Both people then get a notification and give the final yes. It works in two directions:
 1. Worker-initiated (gap fill): a worker's day is short, so his agent asks nearby customer agents for work.
 2. Customer-initiated (job post): a customer posts a job, and their agent sends it to several matching worker agents.
-This repo holds the FastAPI backend, the phone app prototype in frontend/ (built React app, scripted agents), served at /, and the live agent screen in web/ (plain HTML, CSS and JavaScript), served at /live. The live screen only talks to the API.
+This repo holds the FastAPI backend, the phone app (source in phone-app/, built into frontend/: connected.html runs on the real agents through backend/phone_app.py and is served at /app/ by `uvicorn backend.phone_app:app`; index.html is scripted and served at /), and the live agent screen in web/ (plain HTML, CSS and JavaScript), served at /live. The live screen only talks to the API.
 
 ## Tech
 Python 3.12, FastAPI, SQLite, anthropic SDK, model "claude-sonnet-5-5", pytest, rich (for CLI output). API key in .env as ANTHROPIC_API_KEY (load with python-dotenv). Never hard-code or commit it.
 
 ## Structure
-backend/: main.py (API), db.py, seed.py, fair_pay.py, matching.py, notifications.py
+backend/: main.py (API), phone_app.py (phone app connection, its own database file phone_app.db), db.py, seed.py, fair_pay.py, matching.py, notifications.py
 agents/: llm.py, worker_agent.py, customer_agent.py, referee.py, engine.py
 vision/: scope.py
 scripts/: demo.py

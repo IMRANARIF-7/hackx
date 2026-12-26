@@ -1,6 +1,7 @@
 import { ArrowCounterClockwise, CloudSun, LockSimple, Moon, ShieldCheck, WifiSlash, X } from '../ui/icons'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { backend, usualFor } from '../backend/mock'
+import { backend, CONNECTED, usualFor } from '../backend/mock'
+import { Proof } from './Proof'
 import type { Lang } from '../i18n'
 import { emptyDraft, Phone, useBackend } from '../phone'
 import { Mark } from '../ui/art'
@@ -39,10 +40,10 @@ export function Demo({ lang, side, setSide, onExit }: { lang: Lang; side: Side; 
   const lockBoth = () => { worker.set({ locked: true, lockedAt: s.workerFeed[0]?.id ?? null }); customer.set({ locked: true, lockedAt: s.customerFeed[0]?.id ?? null }) }
   const booked = s.jobs.some(j => j.phase === 'booked' && j.mine && j.at > nowOf(s) + 15 * MIN)
   return (
-    <div className="demo">
+    <div className={`demo ${CONNECTED ? 'connected' : ''}`}>
       <aside>
         <div className="brandrow"><Mark size={44} /><h1>Poori Dihari</h1><button type="button" className="round" aria-label="Close" onClick={onExit}><X weight="bold" /></button></div>
-        <p className="how">Both phones are live. Start on the customer's phone: take a photo and pick any day and time. The two agents agree a price per hour, the worker says how long it will take, then the customer says yes to the total.</p>
+        <p className="how">{CONNECTED ? "Start on the customer's phone. Everything you see comes from our database." : "Both phones are live. Start on the customer's phone: take a photo and pick any day and time. The two agents agree a price per hour, the worker says how long it will take, then the customer says yes to the total."}</p>
         <div className="demo-acts">
           <button type="button" onClick={act('Both phones are locked. The agents keep working, and news arrives on the lock screen.', lockBoth)}><LockSimple weight="fill" />Close both apps</button>
           <button type="button" onClick={act("Price set to Rs 200 an hour on the customer's phone. The Referee stops it, and the worker is told.", () => { customer.set({ locked: false, draft: { ...draft, budget: 200 }, stack: [{ name: 'home' }, { name: 'price' }] }); if (side !== 'both') setSide('customer') })}><ShieldCheck weight="fill" />Try a low price</button>
@@ -52,7 +53,8 @@ export function Demo({ lang, side, setSide, onExit }: { lang: Lang; side: Side; 
           <button type="button" onClick={act('Everything is back to the start.', () => { backend.demo.reset(); for (const p of [worker, customer]) p.set({ stack: [{ name: 'home' }], draft: emptyDraft(), locked: false }) })}><ArrowCounterClockwise weight="bold" />Start again</button>
         </div>
         <p className="demo-note" role="status">{note}</p>
-        <p className="small">Sample people and prices. The AI answers are scripted until the backend is connected.</p>
+        {CONNECTED && <Proof />}
+        <p className="small">Sample people and prices. {CONNECTED ? 'The agents, matching and bookings are real.' : 'The AI answers are scripted until the backend is connected.'}</p>
       </aside>
       <div ref={stage} className={`stage show-${side}`}>
         <Switch value={side} onPick={setSide} />
