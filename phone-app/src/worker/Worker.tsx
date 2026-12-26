@@ -1,19 +1,21 @@
-import { CaretRight, Check, Clock, MapPin, MapTrifold, Phone as PhoneIcon, Wallet } from '../ui/icons'
-import { useRef, useState } from 'react'
+import { CaretRight, Check, Clock, MapPin, MapTrifold, Phone as PhoneIcon, SpeakerHigh, Stop, Wallet } from '../ui/icons'
+import { useEffect, useRef, useState } from 'react'
 import { backend, workerById } from '../backend/mock'
 import type { Job, Talk, WhyNot } from '../backend/types'
 import { clock, dayName, dayStart, MIN, nowOf, ringDay, sameDay, whenName } from '../when'
 import { CONFIG } from '../config'
 import { useBackend, usePhone, usePhoneState, useT } from '../phone'
-import { AgentFace, Face, Scene, TradePic } from '../ui/art'
+import { AgentFace, Face, Scene } from '../ui/art'
 import { Lahore } from '../ui/Lahore'
 import type { T } from '../i18n'
-import { PickRow, TalkState, WhyThis, AgentPanel, AgentScreen, TalkScreen } from '../ui/Agent'
+import { PickRow, TalkState, AgentPanel, AgentScreen, TalkScreen } from '../ui/Agent'
 import { CustomerCard } from '../ui/CustomerCard'
-import { Btn, CancelSheet, Call, earned, Listen, myJobs, myOffer, CustomerStars, HeroStars, News, NextJob, Stars, Ring, Screen, Stepper, tradeKey, whoKey, YesNo } from '../ui/kit'
+import { Btn, CancelSheet, Call, earned, Listen, myJobs, myOffer, CustomerStars, News, NextJob, Stars, Ring, Screen, tradeKey, useSay, whoKey, YesNo } from '../ui/kit'
 import { areaName, mapUrl } from '../ui/AreaMap'
 import { HunarCard } from '../ui/HunarCard'
 import { Settings } from '../start/Start'
+import { hush, speak } from '../ui/speech'
+import { OfferChat } from './OfferChat'
 
 const talkLine = (t: T, n: number) => (n === 1 ? t('talking_1') : t('talking_n', { n }))
 
@@ -41,19 +43,18 @@ function Home() {
   const jobs = myJobs(s, day); const sum = earned(s, day); const left = Math.max(0, s.me.target - sum)
   const offer = myOffer(s)
   const full = left === 0
-  const talks = s.talks.slice(0, 3) // never more than three on the home screen
+  const talks = s.talks.slice(0, 2) // never more than two on the home screen
+  const top = talks.find(x => x.top)
   const resting = !s.me.available || full || !s.me.verified
   const agentLine = !s.me.verified ? t('agent_waits_ngo') : full ? t('agent_done') : !s.me.available ? t('agent_resting') : offer ? t('best_found') : talks.length ? talkLine(t, talks.length) : t('agent_looking')
   return (
     <Screen tabs>
       <header className="hero yellow">
-        <div className="hero-top"><button type="button" className="avatar" aria-label={t('my_card')} onClick={() => p.tab('card')}><Face look={0} size={44} /></button><span>{s.me.isNew ? t('salam', { name: t(whoKey(s.me.trade)) }) : t('salam', { name: t.pick(workerById('akram').name) })}</span>{!s.me.isNew && <HeroStars n={workerById('akram').rating} onClick={() => p.tab('card')} />}<Listen /></div>
-        <h1>{t(today ? 'aaj_ka_din' : 'kal_ka_din')}</h1>
+        <div className="hero-top"><button type="button" className="avatar" aria-label={t('my_card')} onClick={() => p.tab('card')}><Face look={0} size={44} /></button><span>{s.me.isNew ? t('salam', { name: t(whoKey(s.me.trade)) }) : t('salam', { name: t.pick(workerById('akram').name) })}</span><Listen /></div>
         <div className="dayrow">
-          <button type="button" className="ringbtn" onClick={() => p.tab('work')} aria-label={`${t.rs(sum)} ${t('of_rs', { rs: t.rs(s.me.target) })}`}>
-            <Ring size={126} parts={jobs.map(j => j.price)} target={s.me.target}><strong>{t.rs(sum)}</strong><small>{t('of_rs', { rs: t.rs(s.me.target) })}</small></Ring>
-          </button>
-          <p className={full ? 'left done' : 'left'}>{full ? <><Check weight="bold" />{t('day_full')}</> : t('more_needed', { rs: t.rs(left) })}</p>
+          <h1>{t(today ? 'aaj_ka_din' : 'kal_ka_din')}</h1>
+          <TalkingRing parts={jobs.map(j => j.price)} target={s.me.target} words={full ? t('ring_full', { rs: t.rs(sum) }) : t(today ? 'ring_aaj' : 'ring_kal', { rs: t.rs(sum), left: t.rs(left) })} />
+          <p className={full ? 'left done' : 'left'}>{sum > 0 && <><b><Check weight="bold" />{t.rs(sum)}</b><i /></>}{full ? t('day_full') : t('more_needed', { rs: t.rs(left) })}</p>
         </div>
         <Lahore time="morning" />
       </header>
@@ -61,7 +62,7 @@ function Home() {
       <div className="body">
         {!s.me.verified && <div className="tip brickish"><Face look={4} size={52} /><p><strong>{t('ngo_check')}</strong>{t('ngo_check_sub')}</p></div>}
         {offer && <BestJob j={offer} />}
-        <AgentPanel side="worker" mood={resting ? 'rest' : offer ? 'happy' : 'awake'} line={agentLine}>
+        <AgentPanel side="worker" say={!resting && top ? [t('top_pick_is', { w: t.pick(top.customer) }), t.rate(top.rate), t('km_away', { n: top.km })] : undefined} mood={resting ? 'rest' : offer ? 'happy' : 'awake'} line={agentLine}>
           {!resting && talks.length > 0 && <ul className="talks scouts">{talks.map(x => <TalkRow key={x.id} x={x} no={offer?.why?.others.find(o => o.id === x.id)?.no} />)}</ul>}
         </AgentPanel>
         {s.me.verified && !today && !full && <section className="ask"><h2>{t('want_work')}</h2><div className="seg"><button type="button" aria-pressed={s.me.available} onClick={() => backend.setAvailable(true)}>{t('yes')}</button><button type="button" aria-pressed={!s.me.available} onClick={() => backend.setAvailable(false)}>{t('no')}</button></div></section>}
@@ -69,6 +70,12 @@ function Home() {
       </div>
     </Screen>
   )
+}
+
+/** The day's ring. No words inside: tap it and it says what is earned and what is left. */
+function TalkingRing({ parts, target, words }: { parts: number[]; target: number; words: string }) {
+  const [on, tap] = useSay([words])
+  return <button type="button" className={`ringbtn ${on ? 'on' : ''}`} onClick={tap} aria-label={words}><Ring size={126} parts={parts} target={target}>{on ? <Stop weight="fill" /> : <SpeakerHigh weight="fill" />}</Ring></button>
 }
 
 function TalkRow({ x, no }: { x: Talk; no?: WhyNot }) {
@@ -86,7 +93,7 @@ function BestJob({ j }: { j: Job }) {
   const t = useT(); const p = usePhone()
   return (
     <button type="button" className="bestjob" onClick={() => p.go('offer', j.id)}>
-      <Scene trade={j.trade} photo={j.photo} /><span className="bj-text"><b>{t('best_job')}</b><strong>{t.rate(j.rate)}</strong>{!!j.why?.others.length && <small>{t('best_of', { n: j.why.others.length + 1 })}</small>}</span><span className="bj-go">{t('see_job')}</span>
+      <Scene trade={j.trade} photo={j.photo} /><span className="bj-text"><b>{t('best_job')}</b></span><span className="bj-go">{t('want_it')}</span>
     </button>
   )
 }
@@ -112,7 +119,6 @@ function Facts({ j }: { j: Job }) {
 function Offer({ id }: { id: string }) {
   const s = useBackend(); const t = useT(); const p = usePhone()
   const j = s.jobs.find(x => x.id === id)
-  const [hours, setHours] = useState(j?.guess ?? 1)
   const before = useRef(j ? earned(s, j.at) : 0)
   const ok = !!j && j.workerId === 'akram'
 
@@ -122,28 +128,14 @@ function Offer({ id }: { id: string }) {
       <div className="big-msg"><AgentFace side="worker" size={88} /><h2>{t('offer_gone')}</h2><p>{t('offer_gone_sub')}</p></div>
     </Screen>
   )
-  if (j.workerYes) return (
-    <Screen title={t('waiting_customer')} foot={<Btn kind="soft" onClick={() => p.tab('home')}>{t('ok')}</Btn>}>
-      <div className="big-msg"><AgentFace side="worker" size={88} /><p>{t('waiting_sub')}</p><i className="dots big"><b /><b /><b /></i></div>
-    </Screen>
-  )
-  return (
-    <Screen title={t('best_job')} className="offer" foot={<YesNo yes={t('accept')} no={t('refuse')} onYes={() => backend.workerAnswer(id, true, hours)} onNo={() => { backend.workerAnswer(id, false); p.tab('home') }} />}>
-      <Scene trade={j.trade} photo={j.photo} />
-      <div className="payline"><div><h2>{t(tradeKey(j.trade))}</h2><strong>{t.rate(j.rate)}</strong></div><span className="tradeicon"><TradePic trade={j.trade} size={40} /></span></div>
-      {j.why && <WhyThis why={j.why} km={j.km} />}
-      <section className="howlong"><h2>{t('how_long')}</h2>
-        <Stepper label={t('how_long')} value={hours} min={1} max={12} step={1} onChange={setHours} show={t.hours(hours)} />
-        <p><span>{t('you_get')}</span><strong aria-live="polite">{t.rs(hours * j.rate)}</strong></p></section>
-      <Facts j={j} />
-      <Asker j={j} />
-    </Screen>
-  )
+  return <OfferChat j={j} asker={<Asker j={j} />} />
 }
 
 function Celebrate({ j, from }: { j: Job; from: number }) {
   const s = useBackend(); const t = useT(); const p = usePhone()
   const sum = earned(s, j.at); const full = sum >= s.me.target
+  const [key] = useState(() => Symbol())
+  useEffect(() => { speak([{ text: t(full ? 'day_full_big' : 'job_confirmed') }, { text: t(full ? 'agent_done' : 'more_needed', { rs: t.rs(Math.max(0, s.me.target - sum)) }) }], t.lang, key); return () => hush(key) }, []) // the agent brings the good news
   const parts = [...myJobs(s, j.at).filter(x => x.id !== j.id).map(x => x.price), j.price]
   return (
     <Screen tone="yellow" className="party" foot={<Btn onClick={() => p.tab('home')}>{t('ok')}</Btn>}>

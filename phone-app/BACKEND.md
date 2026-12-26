@@ -14,7 +14,7 @@
 | Referee | `sendAgent`, `reportLowOffer` | Refuses anything below `quote().total` |
 | Guardian | `sendAgent` | Looks for a few words such as "akele", "raat", "baad" |
 | Agents | state: `jobs[].bids`, `talks` | Scripted four-step bargaining |
-| Customer ratings | `rateCustomer`, state: `customers` | Sample ratings, keyed by name. Use the customer id |
+| Customer ratings | `rateCustomer`, state: `customers` | Sample ratings, keyed by name. Use the customer id. Only workers may see these: never send a customer their own stars |
 | Talking to the agent | `askAgent` | Looks for a few words. The real model should return the same `AgentReply` |
 | Wallet payment | `customerPay` | Waits, then says paid. No money moves |
 
@@ -23,7 +23,7 @@
 
 ## Reading aloud
 
-The speaker button reads every line on the page (`src/ui/speech.ts`). It uses the device's Urdu voice; without one, a Hindi or English voice reads the same words in Roman Urdu.
+The speaker button reads every line on the page (`src/ui/speech.ts`). A new `best_job` item in `workerFeed` is announced aloud on its own ("Behtareen kaam muyassar. Karna hai?"), so send it once per offer. Tapping it opens the agent's chat (`src/worker/OfferChat.tsx`): the agent tells the job, asks for the hours, repeats the total and asks for a yes, by voice or by tap, then calls `workerAnswer(jobId, yes, hours)`. Hours, yes and no are understood on the phone (`src/worker/hear.ts`); any other words go to `askAgent`. Browsers allow this only after the person has touched the page once; a real phone notification needs push from your side. It uses the device's Urdu voice; without one, a Hindi or English voice reads the same words in Roman Urdu.
 
 ## Payment
 
@@ -39,7 +39,7 @@ The speaker button reads every line on the page (`src/ui/speech.ts`). It uses th
 
 ## The live list on both home screens
 
-Both phones show the same kind of list: `talking`, `waiting`, then the winner. The worker sees one reason for every other customer. The customer sees what each worker asks for an hour (`Scout.rate`) and one highlighted **top pick** (`status: 'best'`), without reasons. The worker's list is `talks`; the customer's is `Job.scouts` (workers, best first). Send at least three in each. The worker's home screen shows the first three, with each customer's hourly price, and highlights the one `Talk` with `top: true` as the **top pick**. Keep it among those three. Before the customer has a job, the list shows `nearby`. `scoutsFor` in `mock.ts` compares price asked, distance and stars with a simple rule.
+Both phones show the same kind of list: `talking`, `waiting`, then the winner. The worker sees one reason for every other customer. The customer sees what each worker asks for an hour (`Scout.rate`) and one highlighted **top pick** (`status: 'best'`), without reasons. The worker's list is `talks`; the customer's is `Job.scouts` (workers, best first). Send at least three workers and two customers. The worker's home screen shows the first two, with each customer's hourly price, and highlights the one `Talk` with `top: true` as the **top pick**. Keep it among those two. The speaker on the agent's card reads that one aloud. Before the customer has a job, the list shows `nearby`. `scoutsFor` in `mock.ts` compares price asked, distance and stars with a simple rule.
 
 ## Why this job
 

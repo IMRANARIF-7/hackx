@@ -9,7 +9,7 @@ import { CONFIG } from '../config'
 import { emptyDraft, useBackend, usePhone, usePhoneState, useT } from '../phone'
 import { AddonPic, AgentFace, Face, Scene, SlotPic } from '../ui/art'
 import { Lahore } from '../ui/Lahore'
-import { Btn, CancelSheet, Call, HeroStars, priceOf, Listen, News, Screen, Stars, statusLine, Stepper, toAnswer, tradeKey, WhenBit, whoKey, wname, YesNo } from '../ui/kit'
+import { Btn, CancelSheet, Call, priceOf, Listen, News, Screen, Stars, statusLine, Stepper, toAnswer, tradeKey, WhenBit, whoKey, wname, YesNo } from '../ui/kit'
 import { HunarCard } from '../ui/HunarCard'
 import { CustomerCard } from '../ui/CustomerCard'
 import { AgentPanel, AgentScreen, JobBargain, Nearby, Scouts } from '../ui/Agent'
@@ -48,7 +48,7 @@ function Home() {
   return (
     <Screen tabs>
       <header className="hero brick">
-        <div className="hero-top"><button type="button" className="avatar" aria-label={t('me')} onClick={() => p.tab('me')}><Face look={4} size={44} /></button><span>{t('salam', { name: t.pick(['Sana', 'Sana', 'ثنا']) })}</span><HeroStars n={s.customers.Sana.rating!} onClick={() => p.tab('me')} /><Listen /></div>
+        <div className="hero-top"><button type="button" className="avatar" aria-label={t('me')} onClick={() => p.tab('me')}><Face look={4} size={44} /></button><span>{t('salam', { name: t.pick(['Sana', 'Sana', 'ثنا']) })}</span><Listen /></div>
         <h1>{t('what_need')}</h1>
         <button type="button" className="snap" onClick={() => { p.set({ draft: emptyDraft() }); p.go('photo') }}><span className="lens"><Camera weight="fill" /></span><strong>{t('take_photo')}</strong></button>
         <Lahore time="evening" />
@@ -324,5 +324,5 @@ function Jobs() {
 
 function Me() {
   const t = useT()
-  return <Screen title={t('me')} tabs><CustomerCard name="Sana" /><Settings language /></Screen>
+  return <Screen title={t('me')} tabs><CustomerCard name="Sana" own /><Settings /></Screen>
 }

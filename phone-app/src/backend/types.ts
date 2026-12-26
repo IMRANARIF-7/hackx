@@ -121,7 +121,7 @@ export interface State {
   me: { verified: boolean; target: number; trade: Trade; available: boolean; isNew: boolean; jobsDone: number }
   customers: Record<string, CustomerInfo> // by English name in the mock; use the customer id
   jobs: Job[]
-  talks: Talk[] // the customers the worker's agent is talking to. Send at least three
+  talks: Talk[] // the customers the worker's agent is talking to. Send at least two
   nearby: { workerId: WorkerId; rate: number }[] // three good workers close to the customer, top pick first, and their usual hourly price, shown before there is a job
   workerFeed: FeedItem[]
   customerFeed: FeedItem[]

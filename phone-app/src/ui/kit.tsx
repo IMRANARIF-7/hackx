@@ -9,6 +9,18 @@ import { AgentFace, Face, NewsArt, Scene, SlotPic, TradePic } from './art'
 import { areaName } from './AreaMap'
 import { hush, pageLines, speak, useSpeaking } from './speech'
 
+/** Says a few given lines aloud. Tap again to stop. */
+export function useSay(lines: string[]): [boolean, () => void] {
+  const t = useT(); const p = usePhone(); const [key] = useState(() => Symbol()); const on = useSpeaking(key)
+  useEffect(() => () => hush(key), [t.lang])
+  return [on, () => { if (on) hush(key); else if (!speak(lines.map(text => ({ text })), t.lang, key)) p.toast(t('no_voice')) }]
+}
+/** A small speaker for one box on the page. */
+export function Say({ lines }: { lines: string[] }) {
+  const t = useT(); const [on, tap] = useSay(lines)
+  return <button type="button" className={`say ${on ? 'on' : ''}`} onClick={tap} aria-label={`${t(on ? 'stop' : 'listen')}: ${lines[0]}`}>{on ? <Stop weight="fill" /> : <SpeakerHigh weight="fill" />}</button>
+}
+
 /** Reads the whole page aloud. Tap to start, tap again to stop. */
 export function Listen({ big }: { big?: boolean }) {
   const t = useT(); const p = usePhone(); const [key] = useState(() => Symbol()); const on = useSpeaking(key)
@@ -39,8 +51,8 @@ function Cap() {
   return <div ref={ref} className="cap" aria-hidden="true"><i /></div>
 }
 
-export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, className = '' }: {
-  title?: string; children: ReactNode; foot?: ReactNode; onBack?: () => void; tone?: 'plain' | 'yellow' | 'brick'; tabs?: boolean; className?: string
+export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, reader = true, className = '' }: {
+  title?: string; children: ReactNode; foot?: ReactNode; onBack?: () => void; tone?: 'plain' | 'yellow' | 'brick'; tabs?: boolean; reader?: boolean; className?: string
 }) {
   const p = usePhone(); const t = useT(); const home = title === undefined && tabs
   return (
@@ -49,7 +61,7 @@ export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, cl
         <header className={`bar ${tabs ? 'top' : ''}`}>
           <div className="barrow">
             {tabs ? <h1>{title}</h1> : <button type="button" className="round" aria-label={t('back')} onClick={onBack ?? (() => p.back())}><ArrowLeft className="flip" /></button>}
-            <Listen />
+            {reader && <Listen />}
           </div>
           {!tabs && title && <h1>{title}</h1>}
         </header>
@@ -62,7 +74,7 @@ export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, cl
 }
 
 function Tabs() {
-  const p = usePhone(); const t = useT(); const { stack } = usePhoneState()
+  const p = usePhone(); const s = useBackend(); const t = useT(); const { stack } = usePhoneState()
   const cur = stack[stack.length - 1].name
   const list = p.role === 'worker'
     ? [['home', 'home', House], ['work', 'work', Briefcase], ['card', 'my_card', IdentificationCard], ['news', 'news', Bell]] as const
@@ -71,7 +83,7 @@ function Tabs() {
     <nav className={p.role === 'worker' ? 'tabs mid' : 'tabs'}>
       {list.map(([n, k, I], i) => (
         <Fragment key={n}>
-          {p.role === 'worker' && i === 2 && <button type="button" className="navmic" onClick={() => p.go('agent', 'mic')}><i><Microphone weight="fill" /></i><span>{t('speak')}</span></button>}
+          {p.role === 'worker' && i === 2 && <button type="button" className="navmic" onClick={() => { const o = myOffer(s); if (o) p.go('offer', o.id); else p.go('agent', 'mic') }}><i><Microphone weight="fill" /></i><span>{t('speak')}</span></button>}
           <button type="button" aria-current={cur === n ? 'page' : undefined} onClick={() => p.tab(n)}><I weight={cur === n ? 'fill' : 'bold'} /><span>{t(k)}</span></button>
         </Fragment>
       ))}
@@ -86,9 +98,9 @@ export function Btn({ children, onClick, kind = 'main', icon, disabled, busy, cl
 }
 
 /** The big tick and cross. Same place, same colours, everywhere. */
-export function YesNo({ yes, no, onYes, onNo }: { yes: string; no: string; onYes: () => void; onNo: () => void }) {
+export function YesNo({ yes, no, big, onYes, onNo }: { yes: string; no: string; big?: boolean; onYes: () => void; onNo: () => void }) {
   return (
-    <div className="yesno">
+    <div className={`yesno ${big ? 'big' : ''}`}>
       <button type="button" className="no" onClick={onNo}><X weight="bold" /><span>{no}</span></button>
       <button type="button" className="yes" onClick={onYes}><Check weight="bold" /><span>{yes}</span></button>
     </div>
@@ -191,7 +203,7 @@ export function newsView(e: FeedItem, t: T, s: State): NewsView {
   switch (e.kind) {
     case 'low_blocked': return { title: t('low_blocked'), sub: low, desc: low, tone: 'stop', pic, art: <NewsArt kind="low" /> }
     case 'unsafe_blocked': return { title: t('unsafe_blocked'), sub: t('d_unsafe'), desc: t('d_unsafe'), tone: 'stop', pic, art: <NewsArt kind="night" /> }
-    case 'best_job': return { title: t('best_job'), sub: `${t.rate(e.amount ?? 0)} · ${t('accept_q')}`, desc: `${t.rate(e.amount ?? 0)}. ${t('accept_q')}`, tone: 'good', pic, art: job }
+    case 'best_job': return { title: t('best_job'), sub: t('want_it'), desc: t('want_it'), tone: 'good', pic, art: job }
     case 'other_chosen': return { title: t('w_other'), sub: t('offer_gone_sub'), desc: t('offer_gone_sub'), tone: 'note', pic, art: job }
     case 'cancelled': return { title: t('w_cancelled'), sub: t('w_cancelled_sub'), desc: t('w_cancelled_sub'), tone: 'note', pic, art: job }
     case 'paid': return { title: t('w_paid', { rs }), desc: t('d_paid'), tone: 'good', pic, art: <NewsArt kind="money" /> }
@@ -240,12 +252,14 @@ export function NextJob() {
   const t = useT(); const s = useBackend(); const p = usePhone()
   const next = s.jobs.filter(j => j.workerId === 'akram' && ['booked', 'working'].includes(j.phase)).sort((a, b) => a.at - b.at)[0]
   if (!next) return null
+  const when = whenName(t, next.at, nowOf(s)); const who = t.pick(next.customer); const area = areaName(t, next.place)
   return (
     <section className="newsbox">
       <button type="button" className="nextjob" onClick={() => p.tab('work')}>
-        <span className="nj-text"><span className="nj-go"><Briefcase weight="bold" />{t('work')}<CaretRight className="flip" /></span><em><Check weight="bold" />{t('next_job')}</em><strong>{whenName(t, next.at, nowOf(s))}</strong><b>{t.rs(next.price)}</b><small>{t.pick(next.customer)} · {areaName(t, next.place)}</small></span>
+        <span className="nj-text"><span className="nj-go"><Briefcase weight="bold" />{t('work')}<CaretRight className="flip" /></span><em><Check weight="bold" />{t('next_job')}</em><strong>{when}</strong><b>{t.rs(next.price)}</b><small>{who} · {area}</small></span>
         <TradePic trade={next.trade} size={48} />
       </button>
+      <Say lines={[t('next_job'), when, t.rs(next.price), who, area]} />
     </section>
   )
 }
@@ -260,6 +274,7 @@ export function Alerts() {
     const e = feed[0]
     if (!e || e.id === last.current) { last.current = e?.id; return }
     last.current = e.id
+    if (p.role === 'worker' && e.kind === 'best_job') speak([{ text: t('best_job') }, { text: t('want_it') }], t.lang, Symbol()) // said aloud, even on a locked phone
     const here = st.stack[st.stack.length - 1]
     if (st.locked || (e.jobId && here.id === e.jobId) || (here.name === 'home' && (p.role === 'customer' || ['best_job', 'booked'].includes(e.kind))) || ['price_stopped', 'post_stopped'].includes(e.kind)) return
     set(e)
@@ -307,12 +322,6 @@ export function statusLine(j: Job, t: T, now: number) {
     case 'none': return t('c_none')
     case 'cancelled': return t('c_cancelled')
   }
-}
-
-/** Your own stars, beside your name on the home screen. */
-export function HeroStars({ n, onClick }: { n: number; onClick: () => void }) {
-  const t = useT()
-  return <button type="button" className="herostars" aria-label={`${n} ${t('stars')}`} onClick={onClick}><Star />{n}</button>
 }
 
 /** What the other side said. Used on both cards so they always look the same. */

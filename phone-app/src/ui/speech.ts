@@ -60,7 +60,7 @@ function mark(el?: HTMLElement) {
   if (r.bottom > low || r.top < high) box.scrollBy({ top: (r.top - b.top) / zoom - 90, behavior: 'smooth' })
 }
 
-const SKIP = '[aria-hidden=true], .listen, .round, .tabs, .cal, .wheels, .testlink, svg, input[type=file], [hidden]'
+const SKIP = '[aria-hidden=true], .dayrow .left, .listen, .say, .round, .tabs, .cal, .wheels, .testlink, svg, input[type=file], [hidden]'
 const GROUP = 'li, p, h1, h2, h3, button, a, output, label, dl > div, .payline > div, .picked, .whenbit, .ring-in, .seal, .tag'
 /** Everything written on the screen, in order. */
 export function pageLines(screen: HTMLElement, chosen: string): Line[] {
@@ -68,7 +68,7 @@ export function pageLines(screen: HTMLElement, chosen: string): Line[] {
   const add = (text: string, el: HTMLElement) => { const x = text.replace(/\s+/g, ' ').trim(); if (/[\p{L}\p{N}]/u.test(x) && out[out.length - 1]?.text !== x) out.push({ text: x, el }) }
   const bits = (el: Element): string[] => {
     if (el.matches(SKIP)) return []
-    if (el.matches('[role=img], .herostars')) return [el.getAttribute('aria-label') ?? '']
+    if (el.matches('[role=img], .ringbtn')) return [el.getAttribute('aria-label') ?? '']
     const parts: string[] = []; let own = ''
     el.childNodes.forEach(n => { if (n instanceof Text) own += n.data; else if (n instanceof Element) { if (own.trim()) parts.push(own); own = ''; parts.push(...bits(n)) } })
     if (own.trim()) parts.push(own)
@@ -79,7 +79,7 @@ export function pageLines(screen: HTMLElement, chosen: string): Line[] {
     if (el.matches(SKIP)) return
     if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) return add(el.value || el.placeholder, el)
     if (el.matches('dl > div')) { const [name, value] = bits(el); return add(/^[\d.]+$/.test(value) ? `${value} ${name}` : `${name}, ${value}`, el) } // "46 jobs done"
-    if (el.matches('[role=img], .herostars') || (el.matches(GROUP) && !el.querySelector(`${GROUP}, input, textarea`))) return add(bits(el).join(', '), el)
+    if (el.matches('[role=img], .ringbtn') || (el.matches(GROUP) && !el.querySelector(`${GROUP}, input, textarea`))) return add(bits(el).join(', '), el)
     el.childNodes.forEach(n => { if (n instanceof Text) add(n.data, el); else if (n instanceof HTMLElement) walk(n) })
   }
   walk(screen.querySelector<HTMLElement>('.sheet') ?? screen)

@@ -8,19 +8,20 @@ import { emptyDraft, useBackend, usePhone, usePhoneState, useT, type Role } from
 import { AgentFace, Face } from './art'
 import { Bazaar } from './Bazaar'
 import { clock, dayIn, nowOf } from '../when'
-import { Btn, myOffer, Screen, statusLine, whoKey, wname } from './kit'
+import { Btn, myOffer, Say, Screen, statusLine, whoKey, wname } from './kit'
 import { hush, speak, useMic } from './speech'
 
 type Mood = 'awake' | 'rest' | 'happy'
 
-export function AgentPanel({ side, line, mood = 'awake', children }: { side: Role; line: string; mood?: Mood; children?: ReactNode }) {
-  const t = useT(); const p = usePhone()
+export function AgentPanel({ side, line, mood = 'awake', say, children }: { side: Role; line: string; say?: string[]; mood?: Mood; children?: ReactNode }) {
+  const t = useT(); const p = usePhone(); const s = useBackend(); const offer = side === 'worker' && myOffer(s) // a waiting job is the first thing the agent talks about
   return (
     <section className={`agentpanel ${mood}`}>
-      <button type="button" className="ap-head" onClick={() => p.go('agent')}>
+      <button type="button" className="ap-head" onClick={() => (offer ? p.go('offer', offer.id) : p.go('agent'))}>
         <span className="orb"><AgentFace side={side} size={46} mood={mood} /></span>
         <span className="ap-text"><h2>{t('my_agent')}<Sparkle /></h2><p>{line}</p></span>
       </button>
+      {say && <Say lines={say} />}
       {side === 'customer' && <button type="button" className="micbtn" onClick={() => p.go('agent', 'mic')}><span><Microphone weight="fill" /></span>{t('talk_agent')}</button>}
       {children}
     </section>
@@ -98,13 +99,16 @@ export function TalkScreen({ id }: { id: string }) {
 
 /** The agent's reasons, on the job offer: what made this one the best, and one tap for the jobs it turned down. */
 export function WhyThis({ why, km }: { why: Choice; km: number }) {
-  const t = useT(); const [open, setOpen] = useState(false); const n = why.others.length
+  const t = useT(); const [show, setShow] = useState(false); const [open, setOpen] = useState(false); const n = why.others.length
   return (
     <section className="why">
-      <div className="why-head"><AgentFace side="worker" size={44} mood="happy" /><div><h2>{t('why_this')}</h2>{n > 0 && <p>{t('why_checked', { n: n + 1 })}</p>}</div></div>
+      <button type="button" className="why-head" aria-expanded={show} onClick={() => setShow(!show)}><i><Check /></i><h2>{t('why_this')}</h2><CaretRight /></button>
+      {show && <>
+      {n > 0 && <p>{t('why_checked', { n: n + 1 })}</p>}
       <ul className="why-yes">{why.yes.map(x => <li key={x}><i><Check /></i>{x === 'trust' ? t('pays_on_time') : t(`yes_${x}` as Key, { n: km })}</li>)}</ul>
       {n > 0 && <button type="button" className="why-more" aria-expanded={open} onClick={() => setOpen(!open)}>{t('why_others', { n })}<CaretRight /></button>}
       {open && <ul className="why-no">{why.others.map(o => <Other key={o.id} o={o} />)}</ul>}
+      </>}
     </section>
   )
 }
@@ -114,7 +118,7 @@ function Other({ o }: { o: Choice['others'][number] }) {
   return <li><Face look={c?.look ?? 7} size={36} /><span><b>{t.pick(o.customer)}</b>{fact && <small>{fact}</small>}</span><em>{t(`no_${o.no}` as Key)}</em></li>
 }
 
-function replyLine(r: AgentReply, t: T, s: State): string {
+export function replyLine(r: AgentReply, t: T, s: State): string {
   const rs = t.rs(r.amount ?? 0)
   switch (r.kind) {
     case 'earned': return (r.need ?? 0) > 0 ? t('a_earned', { rs, left: t.rs(r.need!) }) : t('a_earned_full', { rs })
@@ -126,7 +130,7 @@ function replyLine(r: AgentReply, t: T, s: State): string {
     default: return t(`a_${r.kind}` as Key)
   }
 }
-const ASK: Record<Role, Key[]> = { worker: ['q_earned', 'q_best', 'q_off', 'q_target'], customer: ['q_painter', 'q_tap', 'q_status', 'q_rating'] }
+const ASK: Record<Role, Key[]> = { worker: ['q_earned', 'q_best', 'q_off', 'q_target'], customer: ['q_painter', 'q_tap', 'q_status'] }
 
 /** Talk to your own agent by voice, by tapping a ready question, or by typing. */
 export function AgentScreen({ listen }: { listen: boolean }) {

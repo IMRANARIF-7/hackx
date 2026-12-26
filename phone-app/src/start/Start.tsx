@@ -1,4 +1,4 @@
-import { Backspace, CaretRight, CheckCircle, DeviceMobile } from '../ui/icons'
+import { Backspace, CaretRight, CheckCircle, DeviceMobile, Phone as PhoneIcon } from '../ui/icons'
 import { useState } from 'react'
 import { backend } from '../backend/mock'
 import type { Trade } from '../backend/types'
@@ -102,11 +102,11 @@ export function TradeGrid({ value, onPick }: { value?: Trade; onPick: (t: Trade)
   ))}</div>
 }
 
-export function Settings({ language }: { language?: boolean }) {
+export function Settings() {
   const p = usePhone(); const t = useT()
   return (
-    <section className="settings">{language && <><h2>{t('language')}</h2><LangPick lang={t.lang} onPick={lang => { p.set({ lang }); try { localStorage.setItem('poori-dihari-lang', lang) } catch { /* ignore */ } }} /></>}
-      <a className="btn soft" href={`tel:${CONFIG.ngoPhone}`}><span>{t('help')}: {t('call_ngo')}</span></a>
+    <section className="settings">
+      <a className="btn soft callngo" href={`tel:${CONFIG.ngoPhone}`}><i><PhoneIcon weight="fill" /></i><span>{t('help')}: {t('call_ngo')}</span></a>
       <Btn kind="quiet" onClick={() => { p.set({ signedIn: false, stack: [{ name: 'home' }] }); if (!CONFIG.signIn && location.hash !== '#both') location.hash = '' }}>{t('sign_out')}</Btn></section>
   )
 }

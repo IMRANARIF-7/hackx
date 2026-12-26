@@ -103,7 +103,6 @@ function understand(who: 'worker' | 'customer', words: string): AgentReply {
     if (/kaam|\bwork|\bjob|کام/.test(w)) { backend.setAvailable(true); return { kind: 'on' } }
     return { kind: 'unclear' }
   }
-  if (rating) return { kind: 'rating', amount: state.customers.Sana.rating ?? 0 }
   const trade = TRADE_WORDS.find(([, r]) => r.test(w))?.[0]
   if (trade) return {
     kind: 'draft', trade, ...READINGS[trade], amount: num >= 100 && /ghant|hour|گھنٹ/.test(w) ? num : undefined, note: guardian(words).length ? words : '',
@@ -143,7 +142,6 @@ const fresh = (): State => ({
   talks: [
     { id: 't1', top: true, customer: ['Rubina', 'Rubina', 'روبینہ'], trade: 'paint', status: 'talking', at: atHour(addDays(Date.now(), 1), 15), guess: 2, place: { area: 'dha', detail: '' }, km: 7.5, addons: [], rate: 350, topics: ['time', 'place', 'work', 'trust'], bids: [{ who: 'customer', price: 350 }, { who: 'worker', price: 420 }] },
     { id: 't2', customer: ['Kashif Store', 'Kashif Store', 'کاشف اسٹور'], trade: 'labour', status: 'waiting', at: atHour(addDays(Date.now(), 1), 16), guess: 3, place: { area: 'iqbal', detail: '' }, km: 3.2, addons: ['heavy'], rate: 210, topics: ['time', 'place', 'work'], bids: [{ who: 'customer', price: 210 }, { who: 'worker', price: 250 }] },
-    { id: 't3', customer: ['Mrs Khan', 'Khan Baji', 'خان باجی'], trade: 'labour', status: 'waiting', at: atHour(addDays(Date.now(), 1), 8), guess: 2, place: { area: 'model', detail: '' }, km: 2.3, addons: [], rate: 230, topics: ['time'], stuck: true, bids: [] },
   ],
   workerFeed: [
     { id: 'f0', at: Date.now(), kind: 'booked', jobId: 'j0', amount: 1100 },
@@ -156,7 +154,7 @@ const fresh = (): State => ({
   ],
 })
 
-const KEY = 'poori-dihari-demo-11'
+const KEY = 'poori-dihari-demo-12'
 function load(): State {
   try { const s = sessionStorage.getItem(KEY); if (s) return JSON.parse(s) } catch { /* private mode */ }
   return fresh()
@@ -236,7 +234,7 @@ const topicsFor = (j: Job): Topic[] => { const c = state.customers[j.customer[0]
 /** Weighs the job against every other customer the agent is talking to: money, distance, free time and stars. */
 function choose(j: Job): Choice {
   const starsOf = (name: string) => state.customers[name]?.rating ?? 4
-  const others = state.talks.slice(0, 3).filter(x => x.id !== j.id && x.status !== 'agreed') // the three on the home screen
+  const others = state.talks.slice(0, 2).filter(x => x.id !== j.id && x.status !== 'agreed') // the two on the home screen
   const no = others.flatMap(x => {
     if (clash(x.at, x.at + x.guess * 60 * MIN, x.id)) return [{ x, no: 'busy' as WhyNot }]
     const loss: [WhyNot, number][] = [['pay', j.rate - x.rate], ['far', (x.km - j.km) * PER_KM], ['stars', (starsOf(j.customer[0]) - starsOf(x.customer[0])) * PER_STAR]]

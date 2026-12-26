@@ -86,6 +86,9 @@ const S = {
   aaj_ka_din: ['Your today', 'Aaj ka din', 'آج کا دن'],
   of_rs: ['of {rs}', '{rs} mein se', '{rs} میں سے'],
   more_needed: ['{rs} left', '{rs} baqi', '{rs} باقی'],
+  ring_kal: ['You have {rs} for tomorrow. {left} left.', 'Kal ke {rs} ho gaye. {left} baqi hain.', 'کل کے {rs} ہو گئے۔ {left} باقی ہیں۔'],
+  ring_aaj: ['You have {rs} for today. {left} left.', 'Aaj ke {rs} ho gaye. {left} baqi hain.', 'آج کے {rs} ہو گئے۔ {left} باقی ہیں۔'],
+  ring_full: ['You have {rs}. Your day is full!', '{rs} ho gaye. Dihari poori!', '{rs} ہو گئے۔ دیہاڑی پوری!'],
   day_full: ['Day is full!', 'Dihari poori!', 'دیہاڑی پوری!'],
   my_agent: ['My agent', 'Mera agent', 'میرا ایجنٹ'],
   talk_agent: ['Talk to my agent', 'Agent se baat karein', 'ایجنٹ سے بات کریں'],
@@ -104,7 +107,6 @@ const S = {
   why_checked: ['I talked to {n} customers', 'Maine {n} customers se baat ki', 'میں نے {n} گاہکوں سے بات کی'],
   why_others: ['Why not the other {n}?', 'Baqi {n} kyun nahi?', 'باقی {n} کیوں نہیں؟'],
   why_left: ['Why not this one', 'Yeh kyun nahi', 'یہ کیوں نہیں'],
-  best_of: ['Best of {n} customers', '{n} customers mein sab se behtar', '{n} گاہکوں میں سب سے بہتر'],
   yes_pay: ['Pays the most', 'Sab se zyada paise', 'سب سے زیادہ پیسے'],
   yes_near: ['Closest, {n} km', 'Sab se qareeb, {n} km', 'سب سے قریب، {n} کلومیٹر'],
   yes_free: ['You are free then', 'Aap us waqt free hain', 'آپ اس وقت فارغ ہیں'],
@@ -124,7 +126,6 @@ const S = {
   bz_prices: ['Prices so far', 'Ab tak ki qeematein', 'اب تک کی قیمتیں'],
   agents_talking: ['Agents are talking', 'Agents ki baat', 'ایجنٹس کی بات'],
   agent_ready_c: ['Tell me what is broken. I will find a worker and agree the price.', 'Bataein kya kharab hai. Karigar bhi dhoondunga, qeemat bhi tay karunga.', 'بتائیں کیا خراب ہے۔ کاریگر بھی ڈھونڈوں گا، قیمت بھی طے کروں گا۔'],
-  agent_found_c: ['Found you a worker. Your answer?', 'Karigar mil gaya. Aap ka jawab?', 'کاریگر مل گیا۔ آپ کا جواب؟'],
   agent_watch_c: ['Watching over your job', 'Aap ke kaam par nazar hai', 'آپ کے کام پر نظر ہے'],
   listening: ['Listening…', 'Sun raha hoon…', 'سن رہا ہوں…'],
   type_here: ['Speak or type', 'Bolein ya likhein', 'بولیں یا لکھیں'],
@@ -139,7 +140,6 @@ const S = {
   q_painter: ['I need a painter tomorrow', 'Kal rang wala chahiye', 'کل رنگ والا چاہیے'],
   q_tap: ['My tap is leaking', 'Nal leak ho raha hai', 'نل لیک ہو رہا ہے'],
   q_status: ['What is my agent doing?', 'Agent kya kar raha hai?', 'ایجنٹ کیا کر رہا ہے؟'],
-  q_rating: ['How many stars do I have?', 'Mere kitne sitaray hain?', 'میرے کتنے ستارے ہیں؟'],
   a_earned: ['{rs} so far. {left} still to go.', 'Abhi {rs} hain. {left} baqi hain.', 'ابھی {rs} ہیں۔ {left} باقی ہیں۔'],
   a_earned_full: ['{rs}. Your day is full!', '{rs}. Dihari poori!', '{rs}۔ دیہاڑی پوری!'],
   a_best: ['Yes! A job at {rs}. See it.', 'Haan! {rs} wala kaam hai. Dekhein.', 'ہاں! {rs} والا کام ہے۔ دیکھیں۔'],
@@ -199,7 +199,6 @@ const S = {
   how_was_customer: ['How was {c}?', '{c} kaise thay?', '{c} کیسے تھے؟'],
   you_rated: ['You gave {n} stars', 'Aap ne {n} sitaray diye', 'آپ نے {n} ستارے دیے'],
   n_got_rated: ['{w} gave you {n} stars', '{w} ne {n} sitaray diye', '{w} نے {n} ستارے دیے'],
-  your_rating: ['Your rating', 'Aap ke sitaray', 'آپ کے ستارے'],
   workers_say: ['Workers say', 'Karigar kehte hain', 'کاریگر کہتے ہیں'],
   customer: ['Customer', 'Customer', 'گاہک'],
   customer_card: ['Customer Card', 'Customer Card', 'گاہک کارڈ'],
@@ -211,8 +210,14 @@ const S = {
   cr2: ['Spoke with respect. Gave tea.', 'Izzat se baat ki. Chai pilayi.', 'عزت سے بات کی۔ چائے پلائی۔'],
 
   // worker alerts
-  best_job: ['Best job found', 'Behtareen job muyassar', 'بہترین کام مل گیا'],
-  accept_q: ['Do you want it?', 'Qabool karna chahein ge?', 'قبول کرنا چاہیں گے؟'],
+  best_job: ['Best job found', 'Behtareen kaam muyassar', 'بہترین کام میسر'],
+  want_it: ['Want to do it?', 'Karna hai?', 'کرنا ہے؟'],
+  ask_hours: ['How many hours will you work?', 'Aap kitne ghantay kaam karenge?', 'آپ کتنے گھنٹے کام کریں گے؟'],
+  sum_up: ['{h} of work. You get {rs}. Shall I confirm?', '{h} ka kaam. Aap ko {rs} milenge. Pakka karun?', '{h} کا کام۔ آپ کو {rs} ملیں گے۔ پکا کروں؟'],
+  asking_customer: ['I am asking the customer. I will tell you.', 'Main customer se pooch raha hoon. Aap ko bata dunga.', 'میں گاہک سے پوچھ رہا ہوں۔ آپ کو بتا دوں گا۔'],
+  refused_say: ['OK. I will look for other work.', 'Theek hai. Main aur kaam dhoondta hoon.', 'ٹھیک ہے۔ میں اور کام ڈھونڈتا ہوں۔'],
+  answer_by_voice: ['Answer by voice', 'Bol kar jawab dein', 'بول کر جواب دیں'],
+  no_mic_btn: ['The mic is off here. Use the buttons.', 'Mic band hai. Neeche button dabayein.', 'مائیک بند ہے۔ نیچے بٹن دبائیں۔'],
   see_job: ['See the job', 'Kaam dekhein', 'کام دیکھیں'],
   low_blocked: ['We blocked a low offer', 'Aik kam paison wali offer rok di', 'ایک کم پیسوں والی آفر روک دی'],
   low_blocked_sub: ['{a} offered. Fair is {f}.', '{a} de rahe thay. Sahi {f} hai.', '{a} دے رہے تھے۔ صحیح {f} ہے۔'],
@@ -225,14 +230,10 @@ const S = {
   w_review: ['You got {n} stars', '{n} sitaray milay', '{n} ستارے ملے'],
 
   // offer
-  how_long: ['How long will it take you?', 'Kitna waqt lagega?', 'کتنا وقت لگے گا؟'],
-  you_get: ['You get', 'Aap ko milenge', 'آپ کو ملیں گے'],
   accept: ['Yes, I will do it', 'Haan, karunga', 'ہاں، کروں گا'],
-  refuse: ['No', 'Nahi', 'نہیں'],
+  refuse: ['No, I won’t', 'Nahi karunga', 'نہیں کروں گا'],
   offer_gone: ['This job is gone', 'Yeh kaam ab nahi raha', 'یہ کام اب نہیں رہا'],
   offer_gone_sub: ['Your agent is finding another.', 'Agent doosra dhoond raha hai.', 'ایجنٹ دوسرا ڈھونڈ رہا ہے۔'],
-  waiting_customer: ['Waiting for the customer', 'Customer ka intezaar', 'گاہک کا انتظار'],
-  waiting_sub: ['We will tell you. You can close the app.', 'Hum bata denge. App band kar sakte hain.', 'ہم بتا دیں گے۔ ایپ بند کر سکتے ہیں۔'],
   job_confirmed: ['Job confirmed!', 'Kaam pakka!', 'کام پکا!'],
   day_full_big: ['Poori dihari!', 'Poori dihari!', 'پوری دیہاڑی!'],
   ok: ['OK', 'Theek hai', 'ٹھیک ہے'],
@@ -259,7 +260,6 @@ const S = {
   ph_finished: ['Work done', 'Kaam ho gaya', 'کام ہو گیا'],
   ph_paid: ['Paid', 'Paise mil gaye', 'پیسے مل گئے'],
   go_tomorrow: ['Test: jump to the work day', 'Test: kaam ke din par jayein', 'ٹیسٹ: کام کے دن پر جائیں'],
-  add_day: ['Tomorrow', 'Kal', 'کل'],
   today: ['Today', 'Aaj', 'آج'],
   empty_slot: ['Agent is looking', 'Agent dhoond raha hai', 'ایجنٹ ڈھونڈ رہا ہے'],
 
@@ -279,7 +279,6 @@ const S = {
   l4: ['Team leader', 'Ustaad', 'استاد'],
   r1: ['Clean work. Came on time.', 'Saaf kaam. Waqt par aaye.', 'صاف کام۔ وقت پر آئے۔'],
   r2: ['Very honest man.', 'Bohat imaandaar.', 'بہت ایماندار۔'],
-  r3: ['Will call again.', 'Dobara bulayenge.', 'دوبارہ بلائیں گے۔'],
 
   // customer home
   what_need: ['What needs fixing?', 'Kya kaam hai?', 'کیا کام ہے؟'],
@@ -411,7 +410,6 @@ const S = {
   repeat_set: ['{w} will come again', '{w} phir aayega', '{w} پھر آئے گا'],
 
   // me
-  language: ['Language', 'Zubaan', 'زبان'],
   help: ['Help', 'Madad', 'مدد'],
   sign_out: ['Sign out', 'Bahar jayein', 'باہر جائیں'],
   offline: ['No internet. Your agent is still working.', 'Internet nahi. Agent kaam kar raha hai.', 'انٹرنیٹ نہیں۔ ایجنٹ کام کر رہا ہے۔'],
