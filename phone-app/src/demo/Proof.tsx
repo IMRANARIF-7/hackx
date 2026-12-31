@@ -1,4 +1,4 @@
-// For the judges: what the two agents really wrote, straight from the database.
+// What the two agents really wrote, straight from the database.
 import { useEffect, useRef } from 'react'
 import { proof } from '../backend/mock'
 import { useBackend } from '../phone'

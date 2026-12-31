@@ -1,6 +1,5 @@
 """Tests for vision.scope with a fake Claude call (no API)."""
 
-import pytest
 
 from vision.scope import normalise_hardship, normalise_hours, normalise_skill, scope_job, sniff_media_type
 

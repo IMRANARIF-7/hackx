@@ -110,7 +110,7 @@ def test_work_day_to_payment_and_ratings(phone):
     assert (j["phase"], j["stars"], j["customerStars"], s["me"]["jobsDone"]) == ("paid", 4, 5, 47)
 
 
-def test_private_limits_never_reach_the_phones_or_the_judges(phone):
+def test_private_limits_never_reach_the_phones_or_the_panel(phone):
     jid = phone.post(budget=400)["jobId"]
     offered(phone, jid)
     s = phone.state()

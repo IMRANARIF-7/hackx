@@ -14,13 +14,12 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles

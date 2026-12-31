@@ -19,7 +19,7 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any, Callable, Iterable
 
@@ -366,7 +366,7 @@ def _number_forms(value: float) -> list[str]:
 def _secret_pattern(value: float) -> re.Pattern[str]:
     alternatives = "|".join(_number_forms(value))
     return re.compile(
-        rf"(?<![\d.,])" + _CURRENCY_PREFIX + rf"(?:{alternatives})" + _CURRENCY_SUFFIX + r"(?![\d,]*\d)",
+        r"(?<![\d.,])" + _CURRENCY_PREFIX + rf"(?:{alternatives})" + _CURRENCY_SUFFIX + r"(?![\d,]*\d)",
         re.IGNORECASE,
     )
 

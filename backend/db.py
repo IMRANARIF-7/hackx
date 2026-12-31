@@ -19,7 +19,7 @@ import os
 import sqlite3
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Iterable
+from typing import Any
 
 DEFAULT_DB_PATH = os.environ.get("POORI_DB", "poori_dihari.db")
 

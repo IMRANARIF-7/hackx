@@ -155,7 +155,7 @@ async function smaller(url: string): Promise<Blob> {
   return new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('no picture'))), 'image/jpeg', 0.85))
 }
 
-/** For the judges' panel. */
+/** For the panel that shows what the agents wrote. */
 export const proof = () => ({ ai: server.ai, log: server.log, reachable })
 
 export const backend: Backend & { demo: { live(p: Partial<typeof live>): void; reset(): void; jump(jobId?: string): void; setOnline(v: boolean): void; lowOffer(): void; anotherCustomer(): void } } = {

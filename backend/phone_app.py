@@ -934,7 +934,7 @@ class Phones:
 
     @staticmethod
     def log_lines(db: Database) -> list[dict[str, Any]]:
-        """What the agents really wrote in the newest negotiation, for the judges' panel."""
+        """What the agents really wrote in the newest negotiation, for the panel beside the phones."""
         last = rows(db, "SELECT run_id FROM runs ORDER BY rowid DESC LIMIT 1")
         if not last:
             return []

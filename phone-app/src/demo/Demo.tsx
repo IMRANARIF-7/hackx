@@ -16,7 +16,7 @@ export function Switch({ value, onPick }: { value: Side | null; onPick: (s: Side
   return <nav className="demo-switch" aria-label="Whose phone">{list.map(([x, name]) => <button type="button" key={x} aria-pressed={value === x} onClick={() => onPick(x)}>{name}</button>)}</nav>
 }
 
-/** For the judges: both phones on one screen, sharing one set of data. */
+/** Both phones on one screen, sharing one set of data. */
 export function Demo({ lang, side, setSide, onExit }: { lang: Lang; side: Side; setSide: (s: Side) => void; onExit: () => void }) {
   const [worker, customer] = useMemo(() => {
     const w = new Phone('worker', null), c = new Phone('customer', null)
