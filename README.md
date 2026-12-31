@@ -10,7 +10,12 @@ HackX 2026, LUMS. Team Global Minima: Imran Arif, Fareesa Atif, Rehaab Raza, Ali
 
 ## The problem
 
-A daily-wage worker often gets a job for two or three hours and then loses the rest of the day. He has no way to know who nearby needs him next, and little power to ask for a fair price. Customers, meanwhile, struggle to find a reliable worker for a small job.
+Every morning, labourers wait along roadsides and at chowks, not knowing if they will go home with any money. The question is always the same:
+
+> **"Kya aaj dihari lagay gi?"**
+> *Will I get a day's work today?*
+
+That uncertainty comes back every day. No worker wants to go home empty-handed, but he has no way to know the evening before whether he will earn anything tomorrow.
 
 ## Our solution
 
