@@ -128,47 +128,62 @@ def test_day_off_and_reset(phone):
     assert s["me"]["available"] and len(s["jobs"]) == 3
 
 
+TERMS = {"slots": ["morning", "noon", "evening"], "minRate": 200, "maxKm": 10, "also": ["labour"], "own": []}
+
+
+def set_terms(t, **changes):
+    assert t.client.post("/app/terms", json={**TERMS, **changes}).status_code == 200
+
+
 def test_the_agent_keeps_to_the_workers_conditions(phone):
-    assert phone.client.post("/app/terms", json={"terms": ["light", "near", "cash"], "own": []}).status_code == 200
+    set_terms(phone, slots=["noon"], maxKm=5, also=["clean"])
     s = phone.state()
-    assert s["me"]["terms"] == ["light", "near", "cash"]
-    assert next(t for t in s["talks"] if t["customer"][0] == "Kashif Store")["breaks"] == "light"
-    heavy = offered(phone, phone.post(trade="labour", addons=["heavy"])["jobId"])
-    assert heavy["workerId"] != "akram"
-    assert next(x for x in heavy["scouts"] if x["workerId"] == "akram")["no"] == "terms"
-    far = offered(phone, phone.post(area="shalimar", budget=500, hour=9)["jobId"])
-    assert far["workerId"] != "akram"
-    light = offered(phone, phone.post(hour=17)["jobId"])
-    assert light["workerId"] == "akram" and "terms" in light["topics"] and light["why"]["terms"] == ["light", "near", "cash"]
+    assert s["me"]["terms"] == {**TERMS, "slots": ["noon"], "maxKm": 5, "also": ["clean"]}
+    assert next(t for t in s["talks"] if t["customer"][0] == "Kashif Store")["breaks"] == "kind"
+    for post in ({"trade": "labour", "addons": ["heavy"]}, {"hour": 9}, {"area": "shalimar", "budget": 500}):     # kind, hours, distance
+        j = offered(phone, phone.post(**post)["jobId"])
+        assert j["workerId"] != "akram"
+        assert next(x for x in j["scouts"] if x["workerId"] == "akram")["no"] == "terms"
+    good = offered(phone, phone.post(hour=14)["jobId"])
+    assert good["workerId"] == "akram" and "terms" in good["topics"] and good["why"]["terms"] is True
 
 
-def test_better_pay_makes_his_agent_ask_for_more(phone):
-    def first_ask(hour):
-        j = offered(phone, phone.post(hour=hour, budget=500)["jobId"])
-        return next(b["price"] for b in j["bids"] if b["who"] == "worker")
-    before = first_ask(9)
+def test_a_job_must_end_inside_his_hours(phone):
+    set_terms(phone, slots=["noon"])
+    assert offered(phone, phone.post(hour=16)["jobId"])["workerId"] != "akram"       # two hours from 4 PM ends at 6 PM
     phone.act("reset")
-    phone.client.post("/app/terms", json={"terms": ["pay"], "own": []})
-    assert first_ask(9) > before
+    assert phone.state()["me"]["terms"] is None
+    set_terms(phone, slots=["noon", "evening"])
+    assert offered(phone, phone.post(hour=16)["jobId"])["workerId"] == "akram"
+
+
+def test_his_agent_never_goes_below_his_lowest_pay_or_says_it(phone):
+    set_terms(phone, minRate=430)
+    j = offered(phone, phone.post(budget=500)["jobId"])
+    assert next(x for x in j["scouts"] if x["workerId"] == "akram")["rate"] >= 430      # so she may well pick a cheaper worker
+    assert phone.client.get("/app/state?customer=1").json()["me"]["terms"] is None
+    assert phone.client.get("/app/state?worker=1").json()["me"]["terms"]["minRate"] == 430
+    phone.act("reset")
+    set_terms(phone, minRate=600)
+    j = offered(phone, phone.post(budget=500)["jobId"])
+    assert next(x for x in j["scouts"] if x["workerId"] == "akram")["no"] == "terms"
+
+
+def test_strange_conditions_are_tidied_or_refused(phone):
+    set_terms(phone, slots=["noon", "midnight"], minRate=9999, maxKm=7, also=["labour", "flying"], own=[" Tiles ", "Tiles", ""])
+    assert phone.state()["me"]["terms"] == {"slots": ["noon"], "minRate": 1000, "maxKm": 5, "also": ["labour"], "own": ["Tiles"]}
+    assert phone.client.post("/app/terms", json={**TERMS, "slots": ["midnight"]}).status_code == 422
 
 
 def test_conditions_in_his_own_words_are_read_by_ai(phone, monkeypatch):
-    asked = []
-
-    def ai(system, prompt, max_tokens=0):
-        asked.append(prompt)
-        if "ready conditions" in system:
-            return {"add": ["light", "nonsense"], "remove": [], "own": True}
-        import json
-        return {"breaks": [j["id"] for j in json.loads(prompt)["jobs"]] + ["made-up"]}
-    monkeypatch.setattr(P, "ask_claude_json", ai)
+    says = {"understood": True, "slots": ["evening"], "minRate": 300, "own": ["Tiles lagana"]}
+    monkeypatch.setattr(P, "ask_claude_json", lambda *a, **k: says)
     monkeypatch.setattr(phone.phones, "ai", lambda: True)
-    monkeypatch.setattr(P.referee, "check_job_safety", lambda *a, **k: {"flag": False, "reason": ""})
-    heard = phone.client.post("/app/hear", json={"words": "No dogs in the house"}).json()
-    assert heard == {"add": ["light"], "remove": [], "own": "No dogs in the house"}
-    phone.client.post("/app/terms", json={"terms": [], "own": [heard["own"]]})
-    j = offered(phone, phone.post(note="We have two dogs")["jobId"])
-    assert j["workerId"] != "akram" and "two dogs" in asked[-1]
+    ask = {"words": "sirf shaam ko, teen sau rupay", "now": TERMS}
+    assert phone.client.post("/app/hear", json=ask).json() == {**TERMS, "slots": ["evening"], "minRate": 300, "own": ["Tiles lagana"]}
+    assert phone.client.post("/app/hear", json={**ask, "only": "work"}).json() == {**TERMS, "own": ["Tiles lagana"]}
+    says["understood"] = False
+    assert phone.client.post("/app/hear", json=ask).json() is None
 
 
 def test_a_workers_own_phone_never_gets_the_customers_limit_or_address(phone):

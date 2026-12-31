@@ -13,16 +13,15 @@ import { hush, speak, useMic } from './speech'
 
 type Mood = 'awake' | 'rest' | 'happy'
 
-export function AgentPanel({ side, line, mood = 'awake', say, children }: { side: Role; line: string; say?: string[]; mood?: Mood; children?: ReactNode }) {
-  const t = useT(); const p = usePhone(); const s = useBackend(); const offer = side === 'worker' && myOffer(s) // a waiting job is the first thing the agent talks about
+export function AgentPanel({ line, mood = 'awake', children }: { line: string; mood?: Mood; children?: ReactNode }) {
+  const t = useT(); const p = usePhone()
   return (
     <section className={`agentpanel ${mood}`}>
-      <button type="button" className="ap-head" onClick={() => (offer ? p.go('offer', offer.id) : p.go('agent'))}>
-        <span className="orb"><AgentFace side={side} size={46} mood={mood} /></span>
+      <button type="button" className="ap-head" onClick={() => p.go('agent')}>
+        <span className="orb"><AgentFace side="customer" size={46} mood={mood} /></span>
         <span className="ap-text"><h2>{t('my_agent')}<Sparkle /></h2><p>{line}</p></span>
       </button>
-      {say && <Say lines={say} />}
-      {side === 'customer' && <button type="button" className="micbtn" onClick={() => p.go('agent', 'mic')}><span><Microphone weight="fill" /></span>{t('talk_agent')}</button>}
+      <button type="button" className="micbtn" onClick={() => p.go('agent', 'mic')}><span><Microphone weight="fill" /></span>{t('talk_agent')}</button>
       {children}
     </section>
   )
@@ -98,8 +97,8 @@ export function TalkScreen({ id }: { id: string }) {
 }
 
 /** The agent's reasons, on the job offer: what made this one the best, and one tap for the jobs it turned down. */
-export function WhyThis({ why, km }: { why: Choice; km: number }) {
-  const t = useT(); const [show, setShow] = useState(false); const [open, setOpen] = useState(false); const n = why.others.length
+export function WhyThis({ why, km, open: shown = false }: { why: Choice; km: number; open?: boolean }) {
+  const t = useT(); const [show, setShow] = useState(shown); const [open, setOpen] = useState(false); const n = why.others.length
   return (
     <section className="why">
       <button type="button" className="why-head" aria-expanded={show} onClick={() => setShow(!show)}><i><Check /></i><h2>{t('why_this')}</h2><CaretRight /></button>

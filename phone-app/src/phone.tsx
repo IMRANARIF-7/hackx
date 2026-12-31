@@ -10,7 +10,7 @@ export interface Route { name: string; id?: string }
 export interface Draft { trade: Trade; guess: number; addons: Addon[]; safety: SafetyNote[]; budget: number | null; at: number; place: Place; note: string; photo?: string; sample?: Trade; stopped: StopReason[] }
 export const emptyDraft = (): Draft => ({ trade: 'paint', guess: 2, addons: [], safety: [], budget: null, at: atHour(addDays(nowOf(backend.get()), 1), 14), place: backend.get().home, note: '', stopped: [] })
 
-interface PhoneState { lang: Lang; signedIn: boolean; stack: Route[]; draft: Draft; locked: boolean; lockedAt: string | null; toast: string | null; chat: { me?: string; r?: AgentReply }[] }
+interface PhoneState { lang: Lang; signedIn: boolean; stack: Route[]; draft: Draft; locked: boolean; lockedAt: string | null; toast: string | null; chat: { me?: string; r?: AgentReply }[]; seen: string | null }
 
 export class Phone {
   private s: PhoneState
@@ -18,7 +18,7 @@ export class Phone {
   constructor(readonly role: Role, private key: string | null) {
     let saved: Partial<PhoneState> = {}
     if (key) try { saved = JSON.parse(localStorage.getItem(key) ?? '{}') } catch { /* private mode */ }
-    this.s = { lang: saved.lang ?? 'roman', signedIn: saved.signedIn ?? false, stack: [{ name: 'home' }], draft: emptyDraft(), locked: false, lockedAt: null, toast: null, chat: [] }
+    this.s = { lang: saved.lang ?? 'roman', signedIn: saved.signedIn ?? false, stack: [{ name: 'home' }], draft: emptyDraft(), locked: false, lockedAt: null, toast: null, chat: [], seen: null }
   }
   get = () => this.s
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f) } }

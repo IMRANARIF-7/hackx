@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 from fastapi import File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from agents import referee
 from agents.engine import Negotiation
@@ -58,8 +58,7 @@ CREATE TABLE IF NOT EXISTS app_people (      -- how a person looks in the app
 CREATE TABLE IF NOT EXISTS worker_rates (    -- a worker charges a different rate for each trade
     worker_id TEXT REFERENCES workers(id), trade TEXT,
     ask_per_hour REAL, lowest_per_hour REAL, PRIMARY KEY (worker_id, trade));
-CREATE TABLE IF NOT EXISTS worker_terms (    -- what a worker will and will not do: a ready condition, or his own words
-    worker_id TEXT REFERENCES workers(id), term TEXT, words TEXT);
+DROP TABLE IF EXISTS worker_terms;           -- from an older version: his conditions now live in app_settings
 CREATE TABLE IF NOT EXISTS app_jobs (        -- one job's progress, from first talk to payment
     job_id TEXT PRIMARY KEY REFERENCES jobs(id),
     trade TEXT, addons TEXT DEFAULT '[]', at INTEGER, guess REAL, hours REAL DEFAULT 0,
@@ -75,7 +74,7 @@ CREATE TABLE IF NOT EXISTS agent_trace (     -- who wrote each message (AI or ru
     message_id TEXT PRIMARY KEY, source TEXT, tools TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT);
 """
-APP_TABLES = ("agent_trace", "app_events", "app_jobs", "worker_terms", "worker_rates", "app_people", "app_settings")
+APP_TABLES = ("agent_trace", "app_events", "app_jobs", "worker_rates", "app_people", "app_settings")
 
 # --- the app's words, in the backend's words --------------------------------------------
 
@@ -294,50 +293,32 @@ def seed(db: Database) -> None:
 
 # --- the worker's own conditions ("shartein") ------------------------------------------------
 
-TERMS = ("light", "pay", "near", "short", "day", "cash", "stars", "friday")
-NEAR_KM, SHORT_HOURS, SUNSET, GOOD_STARS = 5, 3, 18, 4          # what the ready conditions mean
+SLOTS = {"morning": (7, 12), "noon": (12, 17), "evening": (17, 21)}
+OWN_WORK = ("clean", "carwash", "garden", "labour")             # work besides his own trade
+KMS = (3, 5, 10, 15)
+MY_TRADE = "paint"
 
 
-def terms_of(db: Database, worker_id: str = ME) -> tuple[list[str], list[str]]:
-    """(ready conditions, conditions in his own words)."""
-    r = rows(db, "SELECT term, words FROM worker_terms WHERE worker_id = ? ORDER BY rowid", worker_id)
-    return [x["term"] for x in r if x["term"]], [x["words"] for x in r if x["words"]]
+def terms_of(db: Database) -> dict[str, Any] | None:
+    """Akram's conditions: when he is free, his lowest pay for an hour, how far he goes, and his other work."""
+    return json.loads(get(db, "terms", "null"))
 
 
-def broken(db: Database, j: dict[str, Any], worker_id: str = ME) -> str | None:
-    """The first ready condition this job does not meet. Plain code, so the agent can never forget one."""
-    ready, _ = terms_of(db, worker_id)
-    if not ready:
+def broken(db: Database, j: dict[str, Any]) -> str | None:
+    """The first condition this job does not meet. Plain code, so the agent can never forget one."""
+    terms = terms_of(db)
+    if not terms:
         return None
+    if j["trade"] != MY_TRADE and j["trade"] not in terms["also"]:
+        return "kind"
     start = datetime.fromtimestamp(j["at"] / 1000)
-    ends = start.hour + start.minute / 60 + j["guess"]
-    c, p = db.get_customer(j["customer_id"]), rows(db, "SELECT * FROM app_people WHERE id = ?", j["customer_id"])[0]
-    breaks = {
-        "light": "heavy" in j["addons"] or j["trade"] in ("labour", "brick"), "near": distance_km(db.get_worker(worker_id), db.get_job(j["job_id"])) > NEAR_KM,
-        "short": j["guess"] > SHORT_HOURS, "day": ends > SUNSET, "cash": bool(p["jobs"]) and not p["pays_on_time"],
-        "stars": (c["rating"] or 5) < GOOD_STARS, "friday": start.weekday() == 4,
-    }
-    return next((t for t in ready if breaks.get(t)), None)
-
-
-OWN_PROMPT = """A daily-wage worker in Lahore gave his agent conditions in his own words (English, Urdu or Roman Urdu).
-You get his conditions and a list of jobs. Reply with ONLY a JSON object {"breaks": [ids of the jobs that clearly break a condition]}.
-Only list a job when its details show it breaks a condition. If a job does not say, do not list it."""
-
-
-def breaks_own(db: Database, jobs: list[dict[str, Any]], use_ai: bool) -> set[str]:
-    """Jobs that break a condition the worker gave in his own words. Only AI can read these; with no AI none are ruled out."""
-    _, own = terms_of(db)
-    if not own or not jobs or not use_ai:
-        return set()
-    told = []
-    for j in jobs:
-        job, c = db.get_job(j["job_id"]), db.get_customer(j["customer_id"])
-        told.append({"id": j["job_id"], "work": job["description"], "day": f"{datetime.fromtimestamp(j['at'] / 1000):%A}", "start": job["start_time"],
-                     "end": job["end_time"], "area": job["area"], "customer": c["name"], "customer_rating": c["rating"]})
-    a = ask_claude_json(OWN_PROMPT, json.dumps({"conditions": own, "jobs": told}, ensure_ascii=False), max_tokens=300)
-    bad = (a or {}).get("breaks")
-    return {j["job_id"] for j in jobs} & {str(x) for x in bad} if isinstance(bad, list) else set()
+    begins = start.hour + start.minute / 60
+    for half in range(math.ceil(j["guess"] * 2)):
+        if not any(SLOTS[x][0] <= begins + half / 2 < SLOTS[x][1] for x in terms["slots"]):
+            return "when"
+    if distance_km(db.get_worker(ME), db.get_job(j["job_id"])) > terms["maxKm"]:
+        return "far"
+    return "pay" if j["budget"] < terms["minRate"] else None
 
 
 # --- the agents ----------------------------------------------------------------------------
@@ -368,10 +349,11 @@ class PhoneNegotiation(Negotiation):
         r = rows(self.db, "SELECT * FROM worker_rates WHERE worker_id = ? AND trade = ?", worker["id"], trade)
         if not r:
             return worker
-        firm = 1.1 if worker["id"] == ME and "pay" in terms_of(self.db)[0] else 1      # "I want better pay"
+        floor = (terms_of(self.db) or {}).get("minRate", 0) if worker["id"] == ME else 0      # his own lowest pay for an hour
         h = float(job["hours"])
         harder = fair_min(h, job["skill_level"], job.get("hardship") or [], 0, not job["tools_provided"]) / fair_min(h, job["skill_level"])
-        return {**worker, "ask_per_hour": round(r[0]["ask_per_hour"] * harder * firm / 5) * 5, "lowest_per_hour": round(r[0]["lowest_per_hour"] * harder * firm / 5) * 5}
+        return {**worker, "ask_per_hour": max(round(r[0]["ask_per_hour"] * harder / 5) * 5, round(floor * 1.1 / 5) * 5),
+                "lowest_per_hour": max(round(r[0]["lowest_per_hour"] * harder / 5) * 5, floor)}
 
     def make_thread(self, job: Any, customer: Any, worker: Any, distance: float, teaches: bool) -> Any:
         if worker["id"] in self.refused or (worker["id"] == ME and job["id"] in self.unfit) or (self.mode == "worker" and customer["id"] == HER):
@@ -471,7 +453,7 @@ class Phones:
         epoch = self.epoch
         with self.open() as db:
             j, job = app_job(db, job_id), db.get_job(job_id)
-            unfit = {job_id} if broken(db, j) else breaks_own(db, [j], self.ai()) if ME not in j["refused"] and job["job_type"] in db.get_worker(ME)["skills"] else set()
+            unfit = {job_id} if broken(db, j) else set()
             fits = [m["worker"]["id"] for m in match_workers_for_job(db, job) if m["worker"]["id"] not in (*j["refused"], ME if unfit else "")]
             put(db, f"unfit:{job_id}", int(bool(unfit)))
             if not fits:
@@ -512,9 +494,7 @@ class Phones:
                     neg = PhoneNegotiation(db, "worker", ME, agent=self.agent, use_llm=False)
                     put(db, "worker_run", neg.run_id)
                     left = self.others(db)
-                    ready = {j["job_id"] for j in left if broken(db, j)}
-                    neg.unfit = ready | breaks_own(db, [j for j in left if j["job_id"] not in ready], self.ai())
-                    put(db, "unfit_own", json.dumps(sorted(neg.unfit - ready)))
+                    neg.unfit = {j["job_id"] for j in left if broken(db, j)}
                     neg.execute(ME)
                     with self.lock:
                         if epoch != self.epoch:
@@ -579,7 +559,7 @@ class Phones:
         for o in others:
             d, s, e = when(o["at"], o["guess"])
             d2, s2, e2 = when(j["at"], j["guess"])
-            if broken(db, o) or o["job_id"] in json.loads(get(db, "unfit_own", "[]")):
+            if broken(db, o):
                 no = "terms"
             elif (d == d2 and s < e2 and s2 < e) or referee.find_clash(db, ME, d, s, e):
                 no = "busy"
@@ -591,7 +571,7 @@ class Phones:
             p = people[o["customer_id"]]
             out.append({"id": o["job_id"], "customer": [p["en"], p["roman"], p["ur"]], "trade": o["trade"], "rate": o["rate"], "km": round(o["km"], 1), "no": no})
         yes = (["pay"] if all(o["rate"] < j["rate"] for o in others) else []) + (["near"] if all(o["km"] > km for o in others) else []) + ["free"]
-        return {"yes": yes + (["trust"] if people[j["customer_id"]]["pays_on_time"] else []), "terms": terms_of(db)[0], "others": out}
+        return {"yes": yes + (["trust"] if people[j["customer_id"]]["pays_on_time"] else []), "terms": bool(terms_of(db)), "others": out}
 
     def others(self, db: Database) -> list[dict[str, Any]]:
         """Open jobs from the other customers."""
@@ -792,15 +772,9 @@ class Phones:
         if yes:
             self.start_worker()
 
-    def set_terms(self, terms: list[str], own: list[str]) -> None:
+    def set_terms(self, terms: dict[str, Any]) -> None:
         with self.lock, self.open() as db:
-            run(db, "DELETE FROM worker_terms WHERE worker_id = ?", ME)
-            for t in dict.fromkeys(terms):
-                if t in TERMS:
-                    run(db, "INSERT INTO worker_terms VALUES (?, ?, NULL)", ME, t)
-            for words in own[:3]:
-                run(db, "INSERT INTO worker_terms VALUES (?, NULL, ?)", ME, words.strip()[:200])
-            put(db, "unfit_own", "[]")
+            put(db, "terms", json.dumps(terms, ensure_ascii=False))
 
     # --- the demo's own buttons ---
 
@@ -840,7 +814,7 @@ class Phones:
     def state(self, only: str = "") -> dict[str, Any]:
         """``only="worker"`` is a worker's own device: it never gets the customer's limit, her address before booking, or her agent's messages."""
         with self.open() as db:
-            terms, own_terms = terms_of(db)
+            terms = terms_of(db)
             people = {p["id"]: p for p in rows(db, "SELECT * FROM app_people")}
             workers = {w["id"]: w for w in db.list_workers()}
             customers = {c["id"]: c for c in db.list_customers()}
@@ -870,7 +844,7 @@ class Phones:
             return {
                 "home": {k: v for k, v in home.items() if v is not None or k == "area"} if only != "worker" else {"area": None, "detail": ""}, "skip": int(float(get(db, "skip"))), "online": True,
                 "me": {"verified": bool(me["verified"]), "target": me["daily_target"], "trade": "paint", "available": bool(me["agent_contact_ok"]),
-                       "isNew": False, "jobsDone": me["jobs_done"], "terms": terms, "ownTerms": own_terms},
+                       "isNew": False, "jobsDone": me["jobs_done"], "terms": terms if only != "customer" else None},      # a customer never sees his lowest pay
                 "customers": {people[i]["en"]: {"rating": c["rating"] or None, "ratings": people[i]["ratings"], "jobs": people[i]["jobs"],
                                                 "paysOnTime": bool(people[i]["pays_on_time"]), "look": people[i]["look"]} for i, c in customers.items()},
                 "jobs": jobs, "talks": self.talks(db, shown, people, me),
@@ -933,8 +907,7 @@ class Phones:
         contacted = {m["job_id"] for m in rows(db, "SELECT DISTINCT job_id FROM agent_log WHERE run_id = ? AND job_id IS NOT NULL", run_id)}
         low = {m["job_id"] for m in rows(db, "SELECT job_id FROM agent_log WHERE run_id = ? AND type = 'blocked'", run_id)}
         out = []
-        terms, _ = terms_of(db)
-        own_bad = json.loads(get(db, "unfit_own", "[]"))
+        terms = terms_of(db)
         live = [j for j in jobs if j["worker_id"] == ME and j["phase"] == "offer" or
                 (j["phase"] == "talking" and j["run_id"] and self.bids(db, j, ME))]
         for j in live + self.others(db):
@@ -946,14 +919,13 @@ class Phones:
             out.append({"id": j["job_id"], "customer": [p["en"], p["roman"], p["ur"]], "trade": j["trade"], "status": status, "at": j["at"], "guess": j["guess"],
                         "place": {"area": j["area"], "detail": ""}, "km": round(distance_km(me, job), 1), "addons": j["addons"], "rate": j["rate"],
                         "topics": self.topics(p, bool(terms)), "bids": bids, "top": False})
-            no = (broken(db, j) or ("terms" if j["job_id"] in own_bad else None)) if here else None
+            no = broken(db, j) if here else None
             if no:
                 out[-1]["breaks"] = no
         stars = {people[c["id"]]["en"]: c["rating"] or 4 for c in db.list_customers()}
-        weigh = lambda t: 2 if t in terms else 1   # noqa: E731
         best = next((x for x in out if x["status"] == "agreed"), None) or \
             max((x for x in out if x["status"] != "low" and "breaks" not in x and x["id"] not in [j["job_id"] for j in live]),
-                key=lambda x: x["rate"] * weigh("pay") - x["km"] * 30 * weigh("near") + stars[x["customer"][0]] * 40 * weigh("stars"), default=None)
+                key=lambda x: x["rate"] - x["km"] * 30 + stars[x["customer"][0]] * 40, default=None)
         if best:
             best["top"] = True
         # The home screen shows two: the live talk or the top pick first, then the most telling of the rest.
@@ -1044,21 +1016,22 @@ def understand(who: str, words: str, at: int) -> dict[str, Any] | None:
 
 
 HEAR_PROMPT = """A daily-wage worker in Lahore tells his agent his conditions for work, in English, Urdu, Hindi script or Roman Urdu.
-Match what he says to these ready conditions:
-light (no heavy work), pay (wants better pay), near (only work close to home), short (only short jobs), day (home before dark),
-cash (paid the same day), stars (only good, respectful customers), friday (no work on Fridays).
-Reply with ONLY a JSON object {"add": [conditions he wants], "remove": [conditions he no longer wants], "own": true or false}.
-\"own\" is true only when he clearly gives a condition that fits none of the ready ones. If it is not about conditions, give empty lists and false."""
+You get his words and the conditions he has now. Reply with ONLY a JSON object holding the conditions after his words:
+{"understood": true or false, "slots": [from morning, noon, evening], "minRate": rupees for one hour, "maxKm": number,
+"also": [from clean, carwash, garden, labour], "own": [other kinds of work he can do that fit none of those, a few words each, in his language]}.
+Keep every condition he did not mention exactly as it is now. "understood" is false when he said nothing about when, pay, distance or kinds of work."""
 
 
-def hear_terms(words: str) -> dict[str, Any] | None:
+def hear_terms(words: str, now: dict[str, Any], only: str | None = None) -> dict[str, Any] | None:
     """AI turns the worker's words into conditions. None means AI did not answer, so the app listens for a few words itself."""
-    a = ask_claude_json(HEAR_PROMPT, words[:300], max_tokens=200)
-    if not isinstance(a, dict) or not isinstance(a.get("add"), list):
+    a = ask_claude_json(HEAR_PROMPT, json.dumps({"words": words[:300], "now": now, "about": "other kinds of work only" if only else "any condition"}, ensure_ascii=False), max_tokens=300)
+    if not isinstance(a, dict) or not a.get("understood"):
         return None
-    add = [t for t in TERMS if t in a["add"]]
-    out: dict[str, Any] = {"add": add, "remove": [t for t in TERMS if t in (a.get("remove") or []) and t not in add]}
-    return {**out, "own": words.strip()[:200]} if a.get("own") is True else out
+    try:
+        said = Terms(**{**now, **{k: a[k] for k in ("slots", "minRate", "maxKm", "also", "own") if k in a}}).model_dump()
+    except (TypeError, ValueError):
+        return None
+    return {**now, "also": said["also"], "own": said["own"]} if only else said
 
 
 # --- routes -----------------------------------------------------------------------------------
@@ -1094,12 +1067,46 @@ class Act(BaseModel):
 
 
 class Terms(BaseModel):
-    terms: list[str] = Field([], max_length=8)
-    own: list[str] = Field([], max_length=3)
+    """The worker's conditions. Anything the app does not know is dropped or moved to the nearest choice."""
+    slots: list[str] = Field(min_length=1)
+    minRate: float = Field(ge=0, le=10000)
+    maxKm: float = Field(ge=0, le=100)
+    also: list[str] = []
+    own: list[str] = []
+
+    @field_validator("slots")
+    @classmethod
+    def known_slots(cls, v: list[str]) -> list[str]:
+        found = [x for x in SLOTS if x in v]
+        if not found:
+            raise ValueError("choose at least one time")
+        return found
+
+    @field_validator("minRate")
+    @classmethod
+    def sensible_rate(cls, v: float) -> int:
+        return int(max(100, min(1000, round(v / 10) * 10)))
+
+    @field_validator("maxKm")
+    @classmethod
+    def known_distance(cls, v: float) -> int:
+        return max([k for k in KMS if k <= v], default=KMS[0])
+
+    @field_validator("also")
+    @classmethod
+    def known_work(cls, v: list[str]) -> list[str]:
+        return [x for x in OWN_WORK if x in v]
+
+    @field_validator("own")
+    @classmethod
+    def short_words(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(x.strip()[:40] for x in v if x.strip()))[-6:]
 
 
 class Heard(BaseModel):
     words: str = Field(max_length=300)
+    now: Terms
+    only: str | None = None
 
 
 class Ask(BaseModel):
@@ -1151,12 +1158,12 @@ def connect(app: Any, phones: Phones) -> Any:
 
     @app.post("/app/terms")
     def app_terms(r: Terms) -> dict[str, bool]:
-        phones.set_terms(r.terms, r.own)
+        phones.set_terms(r.model_dump())
         return {"ok": True}
 
     @app.post("/app/hear")
     def app_hear(r: Heard) -> dict[str, Any] | None:
-        return hear_terms(r.words) if phones.ai() else None
+        return hear_terms(r.words, r.now.model_dump(), r.only) if phones.ai() else None
 
     @app.post("/app/ask")
     def app_ask(a: Ask) -> dict[str, Any] | None:

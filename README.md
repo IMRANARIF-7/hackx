@@ -55,7 +55,7 @@ uvicorn backend.phone_app:app
 
 Open http://127.0.0.1:8000/app/#both for the customer's and the worker's phone side by side. Every price, match, message and booking comes from the backend and its database. The panel on the left shows what the agents really wrote, and says whether AI or the backup rules wrote it.
 
-1. Choose **English**. On the worker's phone, tap **Tell your terms** and pick a few. His agent turns down work that breaks them.
+1. Choose **English**. On the worker's phone, tap **More**, then **Terms**, and answer the four questions. His agent turns down work that breaks them.
 2. On the customer's phone, tap **Take a photo**, pick the first sample, tap **Next** three times, then **Send my agent**.
 3. Say yes on both phones. The worker's day is full.
 4. Cancel as the customer. The worker's agent looks for another job by itself.

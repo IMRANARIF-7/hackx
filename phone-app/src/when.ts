@@ -19,6 +19,8 @@ export const BUSY: Job['phase'][] = ['booked', 'working', 'finished', 'paid']
 
 export type Part = 'morning' | 'noon' | 'evening' | 'night'
 export function partOf(at: number): Part { const h = new Date(at).getHours(); return h < 4 || h >= 20 ? 'night' : h < 12 ? 'morning' : h < 16 ? 'noon' : 'evening' }
+/** Which of the three pictures suits this time: sunrise, sun or moon. */
+export const slotOf = (at: number): 'morning' | 'noon' | 'evening' => { const h = new Date(at).getHours(); return h < 4 || h >= 17 ? 'evening' : h < 12 ? 'morning' : 'noon' }
 
 type Names = [en: string[], roman: string[], ur: string[]]
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

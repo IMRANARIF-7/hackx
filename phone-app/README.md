@@ -16,7 +16,7 @@ In Lahore, painters, plumbers and labourers wait at a chowk each morning, hoping
 
 **For the worker**
 - **Calendar:** dots on the days with work. Tap a day to see, and hear, that day's jobs by the clock
-- **Shartein:** the worker tells their agent their own terms, by voice or by tapping pictures (light work, higher pay, close to home...), and the agent turns down work that breaks them
+- **Shartein:** the worker tells their agent their own terms, by voice or by answering four picture questions (how far, what time, lowest pay, other work), and the agent turns down work that breaks them
 - See how much of the day's target is already earned
 - Get the best job, with simple reasons for it and for the jobs turned down
 - Decide how many hours the work needs

@@ -39,9 +39,17 @@ export interface Quote {
 export interface CustomerInfo { rating: number | null; ratings: number; jobs: number; paysOnTime: boolean; look: number }
 
 /** What a worker will and will not do. The worker's agent keeps to these on every job. */
-export type Term = 'light' | 'pay' | 'near' | 'short' | 'day' | 'cash' | 'stars' | 'friday'
-/** What the agent understood from the worker's words. `own` is a condition that fits none of the ready ones, kept in the worker's words. */
-export interface HeardTerms { add: Term[]; remove: Term[]; own?: string }
+export interface Terms {
+  slots: Slot[] // when he is free
+  minRate: number // his lowest pay for one hour. Private: only his own agent sees it
+  maxKm: number
+  also: OwnWork[] // other work he does besides his trade
+  own: string[] // more work, in his own words
+}
+export type Slot = 'morning' | 'noon' | 'evening'
+export type OwnWork = 'clean' | 'carwash' | 'garden' | 'labour'
+/** The condition a job does not meet: not his work, not his hours, too far, too little money. */
+export type Breaks = 'kind' | 'when' | 'far' | 'pay'
 
 export type Phase =
   | 'talking' // agents are agreeing a price
@@ -58,7 +66,7 @@ export type Topic = 'time' | 'place' | 'work' | 'terms' | 'trust' // terms: the 
 /** Why the worker's agent chose this job, and why not the others it talked to. */
 export type WhyYes = 'pay' | 'near' | 'free' | 'trust'
 export type WhyNot = 'busy' | 'pay' | 'far' | 'stars' | 'terms'
-export interface Choice { yes: WhyYes[]; terms?: Term[]; others: { id: string; customer: [string, string, string]; trade: Trade; rate: number; km: number; no: WhyNot }[] }
+export interface Choice { yes: WhyYes[]; terms?: boolean; others: { id: string; customer: [string, string, string]; trade: Trade; rate: number; km: number; no: WhyNot }[] }
 
 /** The customer's side of the same thing: one worker the customer's agent is weighing up, and what they ask for one hour (once they have said it).
  *  `best` is the top pick. `no` without a reason just means somebody else was better. */
@@ -117,13 +125,13 @@ export interface FeedItem {
   workerId?: WorkerId
 }
 
-export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; breaks?: Term | 'terms'; bids: Bid[] } // breaks: the worker's condition this customer does not meet ('terms': one in his own words). top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
+export interface Talk { id: string; customer: [string, string, string]; trade: Trade; status: 'talking' | 'waiting' | 'low' | 'agreed'; at: number; guess: number; place: Place; km: number; addons: Addon[]; rate: number; topics: Topic[]; stuck?: boolean; top?: boolean; breaks?: Breaks; bids: Bid[] } // breaks: the worker's condition this customer does not meet. top: the best customer so far, on one talk only. rate: the most this customer pays. stuck: the last topic could not be settled
 
 export interface State {
   home: Place // where the customer's last job was, offered again next time
   skip: number // demo only: ms the clock was moved forward
   online: boolean
-  me: { verified: boolean; target: number; trade: Trade; available: boolean; isNew: boolean; jobsDone: number; terms: Term[]; ownTerms: string[] }
+  me: { verified: boolean; target: number; trade: Trade; available: boolean; isNew: boolean; jobsDone: number; terms: Terms | null }
   customers: Record<string, CustomerInfo> // by English name in the mock; use the customer id
   jobs: Job[]
   talks: Talk[] // the customers the worker's agent is talking to. Send at least two
@@ -174,8 +182,8 @@ export interface Backend {
 
   // worker
   setAvailable(yes: boolean): void
-  hearTerms(words: string): Promise<HeardTerms> // turns speech into conditions. Nothing is saved until setTerms
-  setTerms(terms: Term[], own: string[]): void
+  hearTerms(words: string, now: Terms, only?: 'work'): Promise<Terms | null> // turns speech into conditions, or null when nothing was understood. Nothing is saved until setTerms
+  setTerms(terms: Terms): void
   setUpWorker(trade: Trade, target: number): void
   workerAnswer(jobId: string, yes: boolean, hours?: number): void // hours are needed for a yes
   workerCancel(jobId: string): void

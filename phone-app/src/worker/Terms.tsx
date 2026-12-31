@@ -1,76 +1,60 @@
-// The worker's own conditions, so every worker has their own agent. They say them, or tap the pictures; the agent keeps to them on every job.
-import { useEffect, useRef, useState, type ComponentType } from 'react'
+// The worker's own conditions, one question at a time. He taps a picture or says it; the agent keeps to them on every job.
+import { useEffect, useRef, useState } from 'react'
 import { backend } from '../backend/mock'
-import type { Term } from '../backend/types'
+import { firstTerms, KMS, MAX_RATE, MIN_RATE, OWN_WORK, SLOT_HOURS, SLOTS } from '../backend/terms'
+import type { Terms as Conditions } from '../backend/types'
 import type { Key } from '../i18n'
 import { useBackend, usePhone, useT } from '../phone'
-import { Banknote, CaretRight, Check, ClipboardList, Feather, HomeSmile, Hourglass, MapPin, Microphone, MoneyBag, MoonStars, Star, X, type IconProps } from '../ui/icons'
-import { Btn, Say, Screen } from '../ui/kit'
-import { hush, speak, useMic } from '../ui/speech'
-import { Bot } from './OfferChat'
+import { AgentFace } from '../ui/art'
+import { Draw, rideFor, TimePic, WorkPic } from '../ui/drawings'
+import { ArrowLeft, Check, LockSimple, Microphone, Minus, Plus, X } from '../ui/icons'
+import { Go, Hearing, Moment, TopBar, useEar, useVoice, Waiting } from '../ui/parts'
 
-const TERMS: [Term, ComponentType<IconProps>][] = [
-  ['light', Feather], ['pay', MoneyBag], ['near', MapPin], ['short', Hourglass], ['day', HomeSmile], ['cash', Banknote], ['stars', Star], ['friday', MoonStars],
-]
-const chosen = (terms: Term[]) => TERMS.filter(([x]) => terms.includes(x))
-const OWN_MAX = 3
+const ASK: Key[] = ['terms_far', 'terms_free', 'terms_rate', 'terms_also']
+const STEP = 50
+const flip = <X,>(list: X[], x: X) => (list.includes(x) ? list.filter(y => y !== x) : [...list, x])
+const Tick = () => <em className="w-tick"><Check /></em>
 
-/** On the home screen: asks for the conditions, then shows them as small pictures. */
-export function TermsStrip() {
-  const t = useT(); const p = usePhone(); const { terms, ownTerms } = useBackend().me; const list = chosen(terms); const some = list.length + ownTerms.length > 0
-  return (
-    <button type="button" className={`termstrip ${some ? '' : 'new'}`} onClick={() => p.go('terms')} aria-label={some ? `${t('my_terms')}: ${list.map(([x]) => t(`tm_${x}`)).join(', ')}` : undefined}>
-      <ClipboardList weight="fill" /><b>{t(some ? 'my_terms' : 'tell_terms')}</b>
-      {some && <span>{list.slice(0, 3).map(([x, Icon]) => <i key={x}><Icon weight="fill" /></i>)}{list.length + ownTerms.length > Math.min(3, list.length) && <em>+{list.length + ownTerms.length - Math.min(3, list.length)}</em>}</span>}
-      <CaretRight className="flip" />
-    </button>
-  )
-}
-
-/** On a job offer: the conditions this job meets. */
-export function TermsMet({ terms }: { terms: Term[] }) {
-  const t = useT()
-  return <p className="termsmet"><Check weight="bold" /><b>{t('terms_ok')}</b><span>{chosen(terms).slice(0, 5).map(([x, Icon]) => <i key={x} role="img" aria-label={t(`tm_${x}`)}><Icon weight="fill" /></i>)}</span></p>
-}
-
-export function TermsChat() {
-  const t = useT(); const p = usePhone(); const { terms, ownTerms } = useBackend().me
-  const [said, setSaid] = useState(''); const [reply, setReply] = useState(''); const [busy, setBusy] = useState(false)
-  const [key] = useState(() => Symbol()); const end = useRef<HTMLDivElement>(null)
-  const say = (...lines: string[]) => speak(lines.map(text => ({ text })), t.lang, key)
-  useEffect(() => { hush(); say(t('terms_ask')); return () => hush(key) }, [])
-  useEffect(() => { if (said) end.current?.scrollIntoView({ block: 'end' }) }, [said, reply, busy])
-
-  const names = (list: Term[], own: string[]) => [...chosen(list).map(([x]) => t(`tm_${x}`)), ...own]
-  const save = (list: Term[], own: string[]) => { backend.setTerms(list, own); const all = names(list, own); return all.length ? [t('terms_now'), ...all] : [t('terms_none')] }
-  const answer = (lines: string[]) => { setReply(lines.length > 1 ? `${lines[0]} ${lines.slice(1).join(t.lang === 'ur' ? '، ' : ', ')}` : lines[0]); say(...lines) }
-  const toggle = (x: Term) => { const on = !terms.includes(x); save(on ? [...terms, x] : terms.filter(y => y !== x), ownTerms); setSaid(''); setReply(''); if (on) say(t(`tm_${x}`)); else hush(key) }
-  const heard = async (words: string) => {
-    setSaid(words); setReply(''); setBusy(true)
-    const h = await backend.hearTerms(words); setBusy(false)
-    const me = backend.get().me // it may have changed while the agent was thinking
-    if (!h.add.length && !h.remove.length && !h.own) return answer([t('terms_unclear')])
-    answer(save([...me.terms.filter(x => !h.remove.includes(x)), ...h.add.filter(x => !me.terms.includes(x))], h.own && !me.ownTerms.includes(h.own) ? [...me.ownTerms, h.own].slice(-OWN_MAX) : me.ownTerms))
+export function Terms() {
+  const t = useT(); const p = usePhone(); const { me } = useBackend(); const say = useVoice()
+  const [d, setD] = useState<Conditions>(() => me.terms ?? firstTerms(me.isNew)); const draft = useRef(d); draft.current = d
+  const [q, setQ] = useState(0); const [busy, setBusy] = useState(false); const here = useRef(true)
+  useEffect(() => () => { here.current = false }, [])
+  useEffect(() => { say(t(q < 4 ? ASK[q] : 'terms_tip')) }, [q])
+  const put = (x: Partial<Conditions>) => setD(o => ({ ...o, ...x }))
+  const ear = useEar(async words => {
+    const was = draft.current; setBusy(true)
+    const x = await backend.hearTerms(words, was, q === 3 ? 'work' : undefined)
+    if (!here.current) return
+    setBusy(false)
+    if (!x) { p.toast(t('terms_unclear')); return void say(t('terms_unclear')) }
+    setD(x)
+    say(t('got_it'), ...(x.maxKm === was.maxKm ? [] : [t('km_upto', { n: x.maxKm })]), ...(x.slots.join() === was.slots.join() ? [] : x.slots.map(k => t(k))), ...(x.minRate === was.minRate ? [] : [t('floor', { rs: t.rs(x.minRate) })]),
+      ...x.also.filter(k => !was.also.includes(k)).map(k => t(`ow_${k}`)), ...x.own.filter(k => !was.own.includes(k)))
+  })
+  const next = () => {
+    if (q === 1 && !d.slots.length) { p.toast(t('terms_when')); return void say(t('terms_when')) }
+    if (q === 3) backend.setTerms(d)
+    setQ(q + 1)
   }
-  const mic = useMic(t.lang, words => heard(words), why => p.toast(t(why === 'none' ? 'no_mic_btn' : `mic_${why}` as Key)))
-  const tapMic = () => { hush(); if (mic.on) mic.stop(); else mic.start() }
-
+  if (q > 3) return <Moment tone="sun" title={t('terms_tip')} foot={<Go onClick={() => p.tab('home')}>{t('ok')}</Go>} />
+  const hour = (h: number) => h % 12 || 12
   return (
-    <div className="screen agentscreen offerchat termschat">
-      <Screen title={t('my_terms')} reader={false} foot={<>
-        <button type="button" className={`talkmic big ${mic.on ? 'on' : ''}`} onClick={tapMic}><Microphone weight="fill" /><span dir="auto">{mic.on ? mic.partial || t('listening') : t('say_terms')}</span></button>
-        <Btn className="done" icon={<Check weight="bold" />} onClick={() => p.back()}>{t('ok')}</Btn>
-      </>}>
-        <div className="askline"><Bot><p>{t('terms_ask')}</p></Bot><Say lines={[t('terms_ask'), ...TERMS.map(([x]) => t(`tm_${x}`))]} /></div>
-        <div className="termgrid" role="group" aria-label={t('my_terms')}>{TERMS.map(([x, Icon]) => (
-          <button type="button" key={x} aria-pressed={terms.includes(x)} onClick={() => toggle(x)}><i><Icon weight="fill" /></i><span>{t(`tm_${x}`)}</span>{terms.includes(x) && <em><Check weight="bold" /></em>}</button>
-        ))}</div>
-        {ownTerms.length > 0 && <ul className="ownterms">{ownTerms.map(x => <li key={x}><span dir="auto">{x}</span><button type="button" aria-label={`${t('remove')}: ${x}`} onClick={() => save(terms, ownTerms.filter(y => y !== x))}><X weight="bold" /></button></li>)}</ul>}
-        {said && <p className="msg me" dir="auto">{said}</p>}
-        {busy && <Bot><i className="dots"><b /><b /><b /></i></Bot>}
-        {reply && <Bot><p>{reply}</p></Bot>}
-        <div ref={end} />
-      </Screen>
+    <div className="screen w-terms">
+      <TopBar onBack={() => (q ? setQ(q - 1) : p.back())}><span className="w-bar" role="img" aria-label={t('terms_step', { n: q + 1 })}>{ASK.map((k, i) => <i key={k} className={i <= q ? 'on' : ''} />)}</span></TopBar>
+      <div className="w-question"><AgentFace side="worker" size={100} /><h1>{t(ASK[q])}</h1></div>
+      <div className="w-sheet"><div className="w-in" key={q}>
+        {q === 0 && <div className="w-tiles" role="group" aria-label={t('terms_far')}>{KMS.map(km => <button type="button" key={km} aria-pressed={d.maxKm === km} aria-label={`${t('km', { n: km })}, ${t(`on_${rideFor(km)}` as Key)}`} onClick={() => put({ maxKm: km })}><Draw name={rideFor(km)} /><strong>{t('km', { n: km })}</strong>{d.maxKm === km && <Tick />}</button>)}</div>}
+        {q === 1 && <div className="w-rows" role="group" aria-label={t('terms_free')}>{SLOTS.map(x => <button type="button" key={x} aria-pressed={d.slots.includes(x)} onClick={() => put({ slots: SLOTS.filter(y => flip(d.slots, x).includes(y)) })}><TimePic slot={x} size={80} /><span><strong>{t(x)}</strong><small>{t('hours_from_to', { a: hour(SLOT_HOURS[x][0]), b: hour(SLOT_HOURS[x][1]) })}</small></span>{d.slots.includes(x) && <Tick />}</button>)}</div>}
+        {q === 2 && <div className="w-rate"><Draw name="cash" size={124} />
+          <div role="group" aria-label={t('terms_rate')}><button type="button" aria-label={t('less')} disabled={d.minRate <= MIN_RATE} onClick={() => put({ minRate: Math.max(MIN_RATE, d.minRate - STEP) })}><Minus /></button><output aria-live="polite">{t.rs(d.minRate)}</output><button type="button" aria-label={t('more')} disabled={d.minRate >= MAX_RATE} onClick={() => put({ minRate: Math.min(MAX_RATE, d.minRate + STEP) })}><Plus /></button></div>
+          <p><LockSimple weight="fill" />{t('terms_private')}</p></div>}
+        {q === 3 && <><div className="w-tiles" role="group" aria-label={t('terms_also')}>{OWN_WORK.filter(x => x !== me.trade).map(x => <button type="button" key={x} aria-pressed={d.also.includes(x)} onClick={() => put({ also: flip(d.also, x) })}><WorkPic work={x} size={84} /><strong>{t(`ow_${x}`)}</strong>{d.also.includes(x) && <Tick />}</button>)}</div>
+          {d.own.length > 0 && <ul className="w-own">{d.own.map(x => <li key={x}><span dir="auto">{x}</span><button type="button" aria-label={`${t('remove')}: ${x}`} onClick={() => put({ own: d.own.filter(y => y !== x) })}><X /></button></li>)}</ul>}</>}
+      </div>
+        <footer className="w-foot w-row"><button type="button" className="w-mic" aria-label={t('say_terms')} onClick={ear.tap}>{busy ? <Waiting /> : <Microphone weight="fill" />}</button><button type="button" className="w-go" onClick={next}><span>{t(q === 3 ? 'save' : 'next')}</span>{q === 3 ? <Check /> : <ArrowLeft className="turn" />}</button></footer>
+      </div>
+      <Hearing ear={ear} title={t('w_speak')} />
     </div>
   )
 }

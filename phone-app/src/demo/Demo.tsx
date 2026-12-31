@@ -10,18 +10,10 @@ import { fitStage } from '../ui/fit'
 import { PhoneView } from '../App'
 
 export type Side = 'customer' | 'worker' | 'both'
-const small = matchMedia('(max-width: 850px)')
-function useSmall() {
-  const [one, setOne] = useState(small.matches)
-  useEffect(() => { const f = () => setOne(small.matches); small.addEventListener('change', f); return () => small.removeEventListener('change', f) }, [])
-  return one
-}
-/** Jump between the two people at any time. On a narrow window there is only room for one phone. */
+/** Jump between the two people, or see both phones, at any time and on any window size. */
 export function Switch({ value, onPick }: { value: Side | null; onPick: (s: Side) => void }) {
-  const one = useSmall()
-  const list: [Side, string][] = [['customer', 'Customer'], ['worker', 'Worker'], ...(one ? [] : [['both', 'Both phones'] as [Side, string]])]
-  const now = one && value === 'both' ? 'customer' : value
-  return <nav className="demo-switch" aria-label="Whose phone">{list.map(([x, name]) => <button type="button" key={x} aria-pressed={now === x} onClick={() => onPick(x)}>{name}</button>)}</nav>
+  const list: [Side, string][] = [['customer', 'Customer'], ['worker', 'Worker'], ['both', 'Both phones']]
+  return <nav className="demo-switch" aria-label="Whose phone">{list.map(([x, name]) => <button type="button" key={x} aria-pressed={value === x} onClick={() => onPick(x)}>{name}</button>)}</nav>
 }
 
 /** For the judges: both phones on one screen, sharing one set of data. */
@@ -32,7 +24,7 @@ export function Demo({ lang, side, setSide, onExit }: { lang: Lang; side: Side; 
   }, [])
   const s = useBackend(); const [note, setNote] = useState('')
   useEffect(() => { backend.demo.live({ worker: true, customer: true }); return () => backend.demo.live({ worker: false, customer: false }) }, [])
-  const one = useSmall(); const pair = side === 'both' && !one; const stage = useRef<HTMLDivElement>(null)
+  const pair = side === 'both'; const stage = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => fitStage(stage.current!, pair ? 2 : 1, pair), [pair])
   const u = usualFor('paint')
   const draft = { ...emptyDraft(), trade: 'paint' as const, sample: 'paint' as const, guess: u.guess, addons: u.addons, safety: u.safety }

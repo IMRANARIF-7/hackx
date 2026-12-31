@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { twinOf, type Lang } from '../i18n'
+import { spellOut } from './numbers'
 
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined
 let current: symbol | null = null
@@ -21,8 +22,10 @@ function chooseVoice(lang: Lang): { voice?: SpeechSynthesisVoice; code: string; 
   return { voice: other, code: other?.lang ?? 'en-US', as: 'roman' }
 }
 const TIMES = { en: ' times ', roman: ' zarb ', ur: ' ضرب ' }
-const words = (text: string, as: Lang) => twinOf(text, as)
-  .replace(/(\d),(?=\d{3})/g, '$1').replace(/Rs (\d+)/g, as === 'en' ? '$1 rupees' : '$1 rupay').replace(/×/g, TIMES[as]).replace(/ · /g, ', ')
+const words = (text: string, as: Lang) => {
+  const line = twinOf(text, as).replace(/(\d),(?=\d{3})/g, '$1').replace(/Rs (\d+)/g, as === 'en' ? '$1 rupees' : '$1 rupay').replace(/×/g, TIMES[as]).replace(/ · /g, ', ')
+  return as === 'en' ? line : spellOut(line, as)
+}
 
 /** Reads the lines one after another. Returns false when this browser cannot speak at all. */
 export function speak(lines: Line[], lang: Lang, key: symbol): boolean {
@@ -99,9 +102,10 @@ const SR = W.SpeechRecognition ?? W.webkitSpeechRecognition
 /** Tried in turn: not every phone understands Urdu, but Hindi sounds the same. */
 const EARS: Record<Lang, string[]> = { ur: ['ur-PK', 'hi-IN', 'en-IN'], roman: ['ur-PK', 'hi-IN', 'en-IN'], en: ['en-US'] }
 
-/** Why nothing was heard. `blocked`: the mic is not allowed on this page. `quiet`: no words came. `none`: no internet, no mic, or this browser cannot listen. */
-export type MicTrouble = 'blocked' | 'quiet' | 'none'
-const troubleOf = (error?: string): MicTrouble => (error === 'not-allowed' || error === 'service-not-allowed' ? 'blocked' : error === 'no-speech' || error === 'aborted' ? 'quiet' : 'none')
+/** Why nothing was heard. `blocked`: the mic is not allowed on this page. `quiet`: no words came. `none`: no internet, no mic, or this browser cannot listen. `inside`: the app is shown inside another page, such as a chat preview, and that page keeps the mic for itself. */
+export type MicTrouble = 'blocked' | 'quiet' | 'none' | 'inside'
+const framed = typeof window !== 'undefined' && window.self !== window.top
+const troubleOf = (error?: string): MicTrouble => (error === 'not-allowed' || error === 'service-not-allowed' ? (framed ? 'inside' : 'blocked') : error === 'no-speech' || error === 'aborted' ? 'quiet' : 'none')
 
 /** Listens once and hands back the words, best guess first, then the other guesses. `partial` holds the words while the person is still speaking. */
 export function useMic(lang: Lang, onText: (words: string, others: string[]) => void, onTrouble?: (why: MicTrouble) => void) {

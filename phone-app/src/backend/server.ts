@@ -1,8 +1,9 @@
 // The real backend. Same contract as mock.ts, but every answer comes from backend/phone_app.py and its database.
 // `npm run connected` builds the app with this file in place of mock.ts.
 import { addDays, atHour, BUSY, dayStart, nowOf, ringDay, sameDay } from '../when'
-import { termsIn, usualFor as sampleUsual, WORKERS, workerById } from './mock'
-import type { Addon, AgentReply, Backend, FeedItem, HeardTerms, Job, Quote, State, Trade } from './types'
+import { termsIn } from './terms'
+import { usualFor as sampleUsual, WORKERS, workerById } from './mock'
+import type { Addon, AgentReply, Backend, FeedItem, Job, Quote, State, Terms, Trade } from './types'
 
 export { ADDONS, safetyFor, workerById } from './mock'
 export const CONNECTED: boolean = true
@@ -18,7 +19,7 @@ type Reply = State & { server: Server }
 
 const ME = 'akram'
 const EMPTY: State = {
-  home: { area: 'johar', detail: '' }, skip: 0, online: false, me: { verified: true, target: 1800, trade: 'paint', available: true, isNew: false, jobsDone: 0, terms: [], ownTerms: [] },
+  home: { area: 'johar', detail: '' }, skip: 0, online: false, me: { verified: true, target: 1800, trade: 'paint', available: true, isNew: false, jobsDone: 0, terms: null },
   customers: { Sana: { rating: 4.7, ratings: 0, jobs: 0, paysOnTime: true, look: 4 } }, jobs: [], talks: [], nearby: [], workerFeed: [], customerFeed: [],
 }
 let state: State = EMPTY
@@ -185,10 +186,10 @@ export const backend: Backend & { demo: { live(p: Partial<typeof live>): void; r
   review(job, stars) { act('review', { job, stars }) },
   repeat(job, every) { act('repeat', { job, every }) },
   setAvailable(yes) { act('setAvailable', { yes }) },
-  async hearTerms(words) { return (await post<HeardTerms>('hear', { words })) ?? termsIn(words) },
-  setTerms(terms, own) {
-    state = { ...state, me: { ...state.me, terms, ownTerms: own } }; subs.forEach(f => f()) // the picture lights up at once
-    post('terms', { terms, own }).then(read)
+  async hearTerms(words, now, only) { return (await post<Terms>('hear', { words, now, only })) ?? termsIn(words, now, only) },
+  setTerms(terms) {
+    state = { ...state, me: { ...state.me, terms } }; subs.forEach(f => f()) // shown at once
+    post('terms', terms).then(read)
   },
   setUpWorker() { /* signing up new workers is not connected */ },
   workerAnswer(job, yes, hours) { act('workerAnswer', { job, yes, hours }) },

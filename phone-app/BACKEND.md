@@ -19,7 +19,7 @@
 | Agents | state: `jobs[].bids`, `talks` | Scripted four-step bargaining |
 | Customer ratings | `rateCustomer`, state: `customers` | Sample ratings, keyed by name. Use the customer id. Only workers may see these: never send a customer their own stars |
 | Talking to the agent | `askAgent` | Looks for a few words. The real model should return the same `AgentReply` |
-| Worker's own conditions ("shartein") | `hearTerms(words)`, `setTerms(terms, own)`, state: `me.terms`, `me.ownTerms` | Finds eight ready conditions by keywords. Anything else is kept in the worker's own words in `ownTerms`, and the mock does nothing with those: the real agent should read and follow them. The agent must turn down jobs that break a condition (`talks[].breaks`, `scouts[].no = 'terms'`), raise its ask for `pay`, and settle the `terms` topic with the other agent |
+| Worker's own conditions ("shartein") | `hearTerms(words, now, only?)`, `setTerms(terms)`, state: `me.terms` | Four answers: `slots` (morning, noon, evening), `minRate`, `maxKm` and `also` (other work he will do), plus `own` for anything else he said in his own words. A job breaks a term as `kind`, `when`, `far` or `pay` (see `src/backend/terms.ts`), and the agent must turn it down. His lowest pay is private: never put it in a message to the customer or their agent |
 | Worker's calendar | state: `jobs` | Shows every booked, running and finished job on its day (`at`, `hours`). Nothing extra to send |
 | Wallet payment | `customerPay` | Waits, then says paid. No money moves |
 

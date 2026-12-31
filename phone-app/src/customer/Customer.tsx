@@ -1,18 +1,20 @@
-import { MapPin, Camera, Check, Microphone, Moon, PencilSimple, HandPalm, Star, Timer, UserMinus, Wallet, Warning } from '../ui/icons'
+import { ArrowLeft, Briefcase, CaretRight, User, MapPin, Camera, Check, Microphone, Moon, PencilSimple, HandPalm, Star, Timer, UserMinus, Wallet, Warning } from '../ui/icons'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ADDONS, backend, safetyFor, usualFor, workerById } from '../backend/mock'
-import type { Job, Pay, Trade } from '../backend/types'
-import { MIN, nowOf, partOf, whenName } from '../when'
+import type { Job, Pay, Slot, Trade } from '../backend/types'
+import { SLOTS } from '../backend/terms'
+import { addDays, atHour, dayStart, hourOnly, MIN, nowOf, partOf, slotOf, whenName } from '../when'
 import { AreaMap, areaName, nearest } from '../ui/AreaMap'
 import { WhenPicker } from '../ui/WhenPicker'
 import { CONFIG } from '../config'
 import { emptyDraft, useBackend, usePhone, usePhoneState, useT } from '../phone'
 import { AddonPic, AgentFace, Face, Scene, SlotPic } from '../ui/art'
+import { Draw, TimePic } from '../ui/drawings'
 import { Lahore } from '../ui/Lahore'
-import { Btn, CancelSheet, Call, priceOf, Listen, News, Screen, Stars, statusLine, Stepper, toAnswer, tradeKey, WhenBit, whoKey, wname, YesNo } from '../ui/kit'
+import { Btn, CancelSheet, Call, priceOf, Listen, News, Screen, Stars, statusLine, Stepper, toAnswer, tradeKey, WhenBit, whoKey, wname } from '../ui/kit'
 import { HunarCard } from '../ui/HunarCard'
 import { CustomerCard } from '../ui/CustomerCard'
-import { AgentPanel, AgentScreen, JobBargain, Nearby, Scouts } from '../ui/Agent'
+import { AgentScreen, JobBargain, Nearby, Scouts } from '../ui/Agent'
 import { useMic } from '../ui/speech'
 import { Settings, TradeGrid, TRADES } from '../start/Start'
 
@@ -30,6 +32,7 @@ export function CustomerApp() {
     case 'job': return <JobScreen key={r.id} id={r.id!} />
     case 'card': return <Screen title={t('hunar_card')}><HunarCard id={r.id!} /></Screen>
     case 'news': return <AllNews />
+    case 'scouts': return <ScoutList />
     case 'agent': return <AgentScreen listen={r.id === 'mic'} />
     case 'jobs': return <Jobs />
     case 'me': return <Me />
@@ -45,32 +48,48 @@ function Home() {
   const open = s.jobs.filter(j => j.mine && OPEN.includes(j.phase)).reverse()
   const hunt = open.find(j => ['talking', 'offer', 'none'].includes(j.phase) && j.scouts.length) // the job the agent is finding someone for
   const start = (trade: Trade) => { const u = usualFor(trade); p.set({ draft: { ...emptyDraft(), trade, sample: trade, guess: u.guess, addons: u.addons, safety: u.safety } }); p.go('check') }
+  const line = !open[0] ? t('cs_ready') : hunt?.phase === 'talking' ? (hunt.scouts.length === 1 ? t('talking_w1') : t('talking_w', { n: hunt.scouts.length })) : hunt?.phase === 'none' ? t('c_none') : hunt ? t('top_pick_is', { w: wname(t, hunt.workerId) }) : t('agent_watch_c')
+  const live = open.filter(j => j !== hunt || j.phase !== 'talking')
   return (
-    <Screen tabs>
-      <header className="hero brick">
-        <div className="hero-top"><button type="button" className="avatar" aria-label={t('me')} onClick={() => p.tab('me')}><Face look={4} size={44} /></button><span>{t('salam', { name: t.pick(['Sana', 'Sana', 'ثنا']) })}</span><Listen /></div>
+    <div className="screen c-home">
+      <Lahore time="evening" />
+      <header className="w-hello"><button type="button" className="avatar" aria-label={t('me')} onClick={() => p.tab('me')}><Face look={4} size={58} /></button><strong>{t.pick(['Sana', 'Sana', 'ثنا'])}</strong><Listen /></header>
+      <main className="c-main">
         <h1>{t('what_need')}</h1>
-        <button type="button" className="snap" onClick={() => { p.set({ draft: emptyDraft() }); p.go('photo') }}><span className="lens"><Camera weight="fill" /></span><strong>{t('take_photo')}</strong></button>
-        <Lahore time="evening" />
-      </header>
-      <div className="body">
-        <AgentPanel side="customer" mood={open.some(toAnswer) ? 'happy' : 'awake'} line={!open[0] ? t('agent_ready_c') : hunt?.phase === 'talking' ? (hunt.scouts.length === 1 ? t('talking_w1') : t('talking_w', { n: hunt.scouts.length })) : hunt?.phase === 'none' ? t('c_none') : hunt ? t('top_pick_is', { w: wname(t, hunt.workerId) }) : t('agent_watch_c')}>
-          {hunt ? <Scouts j={hunt} /> : !open[0] && <Nearby list={s.nearby} />}
-        </AgentPanel>
-        {open.filter(j => j !== hunt || j.phase !== 'talking').map(j => (
-          <section key={j.id} className={`livejob ${j.phase}`}><h2>{t('your_job')}</h2>
-            <button type="button" onClick={() => p.go('job', j.id)}>
-              <Scene trade={j.trade} photo={j.photo} />
-              <span className="lj">{j.phase === 'talking' || j.phase === 'none' ? <AgentFace side="customer" size={36} /> : <Face look={workerById(j.workerId).look} size={36} />}<b>{statusLine(j, t, nowOf(s))}</b>{j.phase === 'talking' && <i className="dots"><b /><b /><b /></i>}</span>
-              {toAnswer(j) && <span className="bj-go">{t('see_job')}</span>}
-            </button></section>
+        <button type="button" className="c-snap" onClick={() => { p.set({ draft: emptyDraft() }); p.go('photo') }}><i><Camera weight="fill" /></i><strong>{t('take_photo')}</strong></button>
+        <TradeGrid onPick={start} />
+        {live.map(j => (
+          <button type="button" key={j.id} className={`c-live ${toAnswer(j) ? 'ask' : ''}`} onClick={() => p.go('job', j.id)}>
+            {j.phase === 'none' ? <AgentFace side="customer" size={58} mood="rest" /> : <Face look={workerById(j.workerId).look} size={58} />}<span><small>{t(tradeKey(j.trade))}</small><strong>{statusLine(j, t, nowOf(s))}</strong></span><i className="w-next"><ArrowLeft className="turn" /></i>
+          </button>
         ))}
-        <section><h2>{t('or_choose')}</h2><TradeGrid onPick={start} /></section>
-        <News items={s.customerFeed} all={() => p.go('news')} />
-      </div>
+        <button type="button" className="w-agent" onClick={() => p.go('scouts')}>
+          <AgentFace side="customer" size={58} mood={open.some(toAnswer) ? 'happy' : 'awake'} /><span><strong>{line}</strong><small>{t(hunt ? 'my_agent' : 'cs_near')}</small></span>{hunt?.phase === 'talking' ? <i className="dots big"><b /><b /><b /></i> : <CaretRight className="flip" />}
+        </button>
+      </main>
+      <nav className="w-nav">
+        <button type="button" onClick={() => p.tab('jobs')}><i className="sun"><Briefcase weight="fill" /></i>{t('work')}{open.length > 0 && <em>{open.length}</em>}</button>
+        <button type="button" className="mid" onClick={() => p.go('agent', 'mic')}><i><Microphone weight="fill" /></i>{t('speak')}</button>
+        <button type="button" onClick={() => p.tab('me')}><i className="clay"><User weight="fill" /></i>{t('me')}</button>
+      </nav>
+    </div>
+  )
+}
+
+/** Who the agent is weighing up for a job, or, before there is a job, good workers close by. */
+function ScoutList() {
+  const s = useBackend(); const t = useT(); const p = usePhone()
+  const hunt = s.jobs.filter(j => j.mine && ['talking', 'offer', 'none'].includes(j.phase) && j.scouts.length).pop()
+  return (
+    <Screen title={t(hunt ? 'agent_working' : 'cs_near')} className="c-scouts" foot={<Btn kind="soft" onClick={() => p.back()}>{t('ok')}</Btn>}>
+      {hunt ? <Scouts j={hunt} /> : <Nearby list={s.nearby} />}
+      <Btn icon={<Microphone weight="fill" />} kind="soft" onClick={() => p.go('agent', 'mic')}>{t('talk_agent')}</Btn>
     </Screen>
   )
 }
+
+/** The four steps of a new job: what, how much, where, when. */
+function Steps4({ at }: { at: number }) { return <div className="w-bar c-bar" aria-hidden="true">{[0, 1, 2, 3].map(i => <i key={i} className={i <= at ? 'on' : ''} />)}</div> }
 
 function Photo() {
   const t = useT(); const p = usePhone(); const file = useRef<HTMLInputElement>(null); const [bad, setBad] = useState(false)
@@ -117,7 +136,7 @@ function CheckJob() {
   const t = useT(); const p = usePhone(); const { draft: d } = usePhoneState(); const [pickT, setPick] = useState(false)
   const safety = safetyFor(d.trade, d.addons)
   return (
-    <Screen title={t('is_right')}
+    <Screen title={t('is_right')} action={<Steps4 at={0} />} className="c-step"
       foot={<Btn onClick={() => { p.draft({ budget: null }); p.go('price') }}>{t('next')}</Btn>}>
       <Scene trade={d.sample ?? d.trade} photo={d.photo} />
       <div className="needrow"><h2>{t('need_a', { w: t(whoKey(d.trade)) })}</h2><button type="button" className="change" onClick={() => setPick(!pickT)} aria-expanded={pickT}><PencilSimple weight="bold" />{t('change')}</button></div>
@@ -134,7 +153,7 @@ function Price() {
   const q = useMemo(() => backend.quote(d.trade, d.addons), [d.trade, d.addons])
   const start = Math.ceil((q.total * 1.1) / 20) * 20
   const budget = d.budget ?? start
-  const low = budget < q.total
+  const low = budget < q.total; const [why, setWhy] = useState(false)
   const told = useRef(0)
   // Tell the Referee once the customer stops tapping.
   useEffect(() => { if (!low || told.current === budget) return; const x = setTimeout(() => { told.current = budget; backend.reportLowOffer(budget, q.total) }, 1200); return () => clearTimeout(x) }, [budget, low])
@@ -142,13 +161,14 @@ function Price() {
   useEffect(() => { if (low) warn.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [low])
   const label = (k: string, amt: number, i: number) => <li key={k}><span>{k === 'base' ? t('p_base') : k === 'skill' ? t('p_skill') : t(`a_${k as 'ladder'}`)}</span><b>{i ? '+ ' : ''}{t.rs(amt)}</b></li>
   return (
-    <Screen title={t('fair_price')}
+    <Screen title={t('fair_price')} action={<Steps4 at={1} />} className="c-step"
       foot={low ? <Btn onClick={() => p.draft({ budget: q.total })}>{t('use_fair', { rs: t.rate(q.total) })}</Btn> : <Btn onClick={() => { p.draft({ budget }); p.go('where') }}>{t('next')}</Btn>}>
-      <div className="fair"><strong>{t.rate(q.total)}</strong><h2>{t('why')}</h2><ul>{q.lines.map((l, i) => label(l.kind, l.amount, i))}</ul></div>
-      <h2>{t('most_pay')}</h2>
+      <div className="c-fair"><Draw name="cash" size={84} /><strong>{t.rate(q.total)}</strong><button type="button" className="c-why" aria-expanded={why} onClick={() => setWhy(!why)}>{t('why')}<CaretRight /></button>
+        {why && <ul>{q.lines.map((l, i) => label(l.kind, l.amount, i))}</ul>}</div>
+      <h2 className="center">{t('cs_most')}</h2>
       <Stepper label={t('most_pay')} value={budget} min={20} max={10000} step={20} onChange={b => p.draft({ budget: b })} show={t.rs(budget)} />
       {low ? <div className="refuse" role="alert" ref={warn}><HandPalm weight="fill" /><p><strong>{t('below_min')}</strong>{t('below_min_sub', { rs: t.rate(q.total) })}</p></div>
-        : <div className="tip"><AgentFace side="customer" size={36} /><p>{t('total_later')}</p></div>}
+        : <p className="center lead">{t('total_later')}</p>}
     </Screen>
   )
 }
@@ -167,7 +187,7 @@ function Where() {
   const pinned = place.lat !== undefined
   const next = () => { if (!pinned && !place.detail.trim()) return setNeed(true); p.go('when') }
   return (
-    <Screen title={t('where')} foot={<Btn onClick={next}>{t('next')}</Btn>}>
+    <Screen title={t('where')} action={<Steps4 at={2} />} className="c-step" foot={<Btn onClick={next}>{t('next')}</Btn>}>
       <Btn kind="yellow" className={pinned ? 'pinned' : ''} busy={busy} icon={pinned ? <Check weight="bold" /> : <MapPin weight="fill" />} onClick={here}>{t(busy ? 'finding' : pinned ? 'found_here' : 'use_here')}</Btn>
       <section className="areabox"><h2>{pinned && !place.area ? areaName(t, place) : t('choose_area')}</h2><AreaMap value={place.area} onPick={area => put({ area, lat: undefined, lng: undefined, ...(area === place.area ? {} : { detail: '' }) })} /></section>
       <div className="note house"><label htmlFor={`house-${p.role}`}><h2>{t('house')}</h2></label>
@@ -177,10 +197,18 @@ function Where() {
   )
 }
 
+/** The hour each part of the day stands for. */
+const HOUR: Record<Slot, number> = { morning: 9, noon: 14, evening: 17 }
+
 function When() {
   const t = useT(); const p = usePhone(); const { draft: d } = usePhoneState(); const s = useBackend(); const { online } = s; const [busy, setBusy] = useState(false)
   const mic = useMic(t.lang, words => p.draft({ note: words }))
   const now = nowOf(s); const gone = d.at < now - MIN
+  const day = dayStart(d.at); const days = [0, 1, 2].map(n => addDays(dayStart(now), n)); const plain = days.includes(day) && Object.values(HOUR).some(h => d.at === atHour(day, h))
+  const [full, setFull] = useState(!plain); const [note, setNote] = useState(!!d.note)
+  const past = (x: number, slot: Slot) => atHour(x, HOUR[slot]) < now
+  /** Keeps the part of the day where it can, or takes the next one that has not passed. */
+  const pickDay = (x: number) => { const mine = slotOf(d.at); const slot = past(x, mine) ? SLOTS.find(k => !past(x, k)) : mine; if (slot) p.draft({ at: atHour(x, HOUR[slot]) }) }
   const send = async () => {
     if (d.at < nowOf(backend.get()) - MIN) return p.toast(t('time_gone'))
     if (!online) return p.toast(t('offline_try'))
@@ -191,11 +219,17 @@ function When() {
     if (r.by === 'guardian') { p.draft({ stopped: r.reasons }); p.go('stopped') } else p.set({ stack: [{ name: 'home' }, { name: 'price' }] })
   }
   return (
-    <Screen title={t('when')} foot={<Btn busy={busy} onClick={send}>{t(busy ? 'checking' : 'send_agent')}</Btn>}>
+    <Screen title={t('when')} action={<Steps4 at={3} />} className="c-step" foot={<Btn busy={busy} onClick={send}>{t(busy ? 'checking' : 'send_agent')}</Btn>}>
       <div className={`picked ${gone ? 'gone' : ''}`} role="status"><SlotPic slot={partOf(d.at)} size={44} /><p><strong>{whenName(t, d.at, now)}</strong>{gone && t('time_gone')}</p></div>
-      <WhenPicker value={d.at} now={now} onChange={at => p.draft({ at })} />
-      <label className="note"><h2>{t('note')}</h2><textarea id={`note-${p.role}`} rows={3} maxLength={240} dir="auto" value={d.note} placeholder={t('note_ph')} onChange={e => p.draft({ note: e.target.value })} /></label>
-      {mic.can && !mic.failed && <Btn kind="soft" className={mic.on ? 'live' : ''} icon={<Microphone weight="fill" />} onClick={() => { if (!mic.on) mic.start() }}>{t('speak')}</Btn>}
+      {full ? <WhenPicker value={d.at} now={now} onChange={at => p.draft({ at })} /> : <>
+        <div className="c-days" role="group" aria-label={t('when')}>{days.map((x, i) => <button type="button" key={x} aria-pressed={x === day} disabled={SLOTS.every(k => past(x, k))} onClick={() => pickDay(x)}>{t(i === 0 ? 'today' : i === 1 ? 'tomorrow' : 'cs_after')}</button>)}</div>
+        <div className="c-slots" role="group" aria-label={t('what_time')}>{SLOTS.map(k => <button type="button" key={k} aria-pressed={slotOf(d.at) === k} disabled={past(day, k)} onClick={() => p.draft({ at: atHour(day, HOUR[k]) })}><TimePic slot={k} size={66} /><strong>{t(k)}</strong><small>{hourOnly(t, atHour(day, HOUR[k]))}</small></button>)}</div>
+      </>}
+      {!full && <Btn kind="soft" onClick={() => setFull(true)}>{t('cs_other')}</Btn>}
+      {!note ? <Btn kind="quiet" icon={<PencilSimple weight="bold" />} onClick={() => setNote(true)}>{t('note')}</Btn> : <>
+        <label className="note"><h2>{t('note')}</h2><textarea id={`note-${p.role}`} rows={2} maxLength={240} dir="auto" value={d.note} placeholder={t('note_ph')} onChange={e => p.draft({ note: e.target.value })} /></label>
+        {mic.can && !mic.failed && <Btn kind="soft" className={mic.on ? 'live' : ''} icon={<Microphone weight="fill" />} onClick={() => { if (!mic.on) mic.start() }}>{t('speak')}</Btn>}
+      </>}
     </Screen>
   )
 }
@@ -222,10 +256,11 @@ function JobScreen({ id }: { id: string }) {
   const wk = j.workerId ? workerById(j.workerId) : null
   const cancel = ask && <CancelSheet onClose={() => setAsk(false)} onYes={() => { backend.customerCancel(id); p.tab('home') }} />
   const leave = () => p.tab('home')
+  const others = j.scouts.filter(x => x.workerId !== j.workerId)
 
   if (j.phase === 'talking') return (
     <Screen title={t('agent_working')} onBack={leave} foot={<Btn kind="soft" onClick={leave}>{t('ok')}</Btn>}>
-      <JobBargain j={j} side="customer" /><p className="center lead">{t('can_close')}</p><Btn kind="quiet" onClick={() => setAsk(true)}>{t('cancel_job')}</Btn>{cancel}
+      <JobBargain j={j} side="customer" />{j.scouts.length > 1 && <Scouts j={j} />}<p className="center lead">{t('can_close')}</p><Btn kind="quiet" onClick={() => setAsk(true)}>{t('cancel_job')}</Btn>{cancel}
     </Screen>
   )
   if (j.phase === 'none') return (
@@ -240,12 +275,14 @@ function JobScreen({ id }: { id: string }) {
     <button type="button" className="minicard" onClick={() => p.go('card', wk.id)}><Face look={wk.look} size={56} /><span><b>{w}</b><small>{t(whoKey(j.trade))}</small><span className="mc-stats"><Star weight="fill" />{wk.rating}<i />{wk.id === 'akram' ? s.me.jobsDone : wk.jobsDone} {t('jobs_done')}</span></span><em>{t('see_card')}</em></button>
   )
   if (toAnswer(j)) return (
-    <Screen title={t('worker_found')} onBack={leave}
-      foot={<YesNo yes={t('confirm')} no={t('someone_else')} onYes={() => backend.customerAnswer(id, true, pay)} onNo={() => backend.customerAnswer(id, false)} />}>
-      {card}
-      <div className="payline agreed"><div><h2>{t.hours(j.hours)} × {t.rs(j.rate)}</h2><strong>{t.rs(j.price)}</strong></div><WhenBit at={j.at} /></div>
-      <h2>{t('how_pay')}</h2><p className="under">{t('pay_after')}</p>
-      <PayPick value={pay} onPick={setPay} />
+    <Screen title={t('cs_best')} onBack={leave} className="c-choose"
+      foot={<><Btn icon={<Check weight="bold" />} onClick={() => backend.customerAnswer(id, true, pay)}>{t('cs_call', { w })}</Btn><Btn kind="quiet" onClick={() => backend.customerAnswer(id, false)}>{t('someone_else')}</Btn></>}>
+      <button type="button" className="c-pick top" aria-label={`${w}. ${t('see_card')}`} onClick={() => p.go('card', wk!.id)}><Face look={wk!.look} size={76} /><span><strong>{w}</strong><small><Star weight="fill" />{wk!.rating}, {t('km', { n: j.km })}</small></span><b>{t.rs(j.price)}</b></button>
+      <p className="c-set"><TimePic slot={slotOf(j.at)} size={56} /><span><strong>{whenName(t, j.at, nowOf(s))}</strong>{t.hours(j.hours)} × {t.rs(j.rate)}</span></p>
+      {others.length > 0 && <section className="c-others"><h2>{t('cs_others')}</h2><div>{others.map(x => { const o = workerById(x.workerId); return (
+        <button type="button" key={x.workerId} aria-label={`${wname(t, x.workerId)}. ${t('see_card')}`} onClick={() => p.go('card', x.workerId)}><Face look={o.look} size={42} /><span><strong>{wname(t, x.workerId)}</strong><small><Star weight="fill" />{o.rating}, {t('km', { n: o.km })}</small></span><b>{x.no ? t(`sc_${x.no}`) : x.rate ? t.rate(x.rate) : ''}</b></button>
+      ) })}</div></section>}
+      <section><h2>{t('how_pay')}</h2><PayPick value={pay} onPick={setPay} /></section>
     </Screen>
   )
   if (j.phase === 'offer') return (
@@ -315,7 +352,7 @@ function Review({ j, w }: { j: Job; w: string }) {
 function Jobs() {
   const s = useBackend(); const t = useT(); const p = usePhone(); const mine = s.jobs.filter(j => j.mine).reverse()
   return (
-    <Screen title={t('work')} tabs>
+    <Screen title={t('work')}>
       {!mine.length ? <div className="big-msg"><AgentFace side="customer" size={88} mood="rest" /><h2>{t('no_jobs')}</h2><Btn icon={<Camera weight="fill" />} onClick={() => p.go('photo')}>{t('take_photo')}</Btn></div>
         : <ul className="joblist">{mine.map(j => <li key={j.id}><button type="button" onClick={() => p.go('job', j.id)}><Scene trade={j.trade} photo={j.photo} /><span className="jl-text"><small>{whenName(t, j.at, nowOf(s))}</small><b>{t(tradeKey(j.trade))}</b><small>{statusLine(j, t, nowOf(s))}</small></span><span className="jl-end"><strong>{priceOf(t, j)}</strong></span></button></li>)}</ul>}
     </Screen>
@@ -323,6 +360,6 @@ function Jobs() {
 }
 
 function Me() {
-  const t = useT()
-  return <Screen title={t('me')} tabs><CustomerCard name="Sana" own /><Settings /></Screen>
+  const t = useT(); const p = usePhone(); const n = useBackend().customerFeed.length
+  return <Screen title={t('me')}><CustomerCard name="Sana" own />{n > 0 && <Btn kind="yellow" onClick={() => p.go('news')}>{t('news')}</Btn>}<Settings /></Screen>
 }

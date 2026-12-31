@@ -1,7 +1,7 @@
 // Two agents talking at a Lahore chai stall. First they settle the time, the place, the work and the trust; then they bargain and shake hands.
 // What they say comes from the job itself, so any list of topics and bids from the backend can be acted out.
 import type { ReactNode } from 'react'
-import type { Addon, Bid, CustomerInfo, Place, Term, Topic, Trade } from '../backend/types'
+import type { Addon, Bid, CustomerInfo, Place, Terms, Topic, Trade } from '../backend/types'
 import { workerById } from '../backend/mock'
 import type { Key, T } from '../i18n'
 import { useBackend, useT, type Role } from '../phone'
@@ -17,13 +17,18 @@ type Pose = 'wait' | 'ask' | 'yes' | 'no' | 'leave' | 'think' | 'shake'
 const MOOD: Record<Pose, Mood> = { wait: 'awake', ask: 'talk', yes: 'happy', no: 'firm', leave: 'firm', think: 'rest', shake: 'happy' }
 const ICON: Record<Topic | 'price', ReactNode> = { time: <Clock weight="fill" />, place: <MapPin weight="fill" />, work: <Briefcase weight="fill" />, terms: <ClipboardList weight="fill" />, trust: <ShieldCheck weight="fill" />, price: <Wallet weight="fill" /> }
 
+/** What the worker's agent asks for. It never says his lowest pay. */
+const termsAsked = (t: T, x: Terms | null) => {
+  const comma = t.lang === 'ur' ? '، ' : ', '; const end = t.lang === 'ur' ? '؟' : '?'
+  return x ? `${x.slots.length > 2 ? t('any_time') : x.slots.map(s => t(s)).join(comma)}${comma}${t('km_upto', { n: x.maxKm })}${end}` : t('my_terms')
+}
 /** Who asks, the question and the answer. */
-function exchange(t: T, x: Topic, a: About, now: number, done: number, busy: boolean, terms: Term[]): { by: Role; q: string; a: string } {
+function exchange(t: T, x: Topic, a: About, now: number, done: number, busy: boolean, terms: Terms | null): { by: Role; q: string; a: string } {
   switch (x) {
     case 'time': return { by: 'customer', q: `${whenName(t, a.at, now)}?`, a: t(busy ? 'tk_busy' : 'tk_free') }
     case 'place': return { by: 'worker', q: t('tk_where'), a: `${areaName(t, a.place)}, ${t('km_away', { n: a.km })}` }
     case 'work': return { by: 'customer', q: `${t(tradeKey(a.trade))}${a.addons[0] ? ` · ${t(`a_${a.addons[0]}` as Key)}` : ''}?`, a: t('tk_done', { n: done }) }
-    case 'terms': return { by: 'worker', q: `${terms.slice(0, 2).map(x => t(`tm_${x}`)).join(t.lang === 'ur' ? '، ' : ', ')}?`, a: t('tk_terms') }
+    case 'terms': return { by: 'worker', q: termsAsked(t, terms), a: t('tk_terms') }
     default: return { by: 'worker', q: t('tk_pays'), a: t('tk_trust', { n: a.customer?.jobs ?? 0, r: a.customer?.rating ?? '' }) }
   }
 }
@@ -70,6 +75,16 @@ export function Bazaar({ side, topics, bids, shown, about, live, acted, stuck, a
         return <li key={x} className={state}><i>{ICON[x]}{state === 'done' && <em><Check /></em>}{bad && <em><X /></em>}</i><span>{t(`tp_${x}` as Key)}</span></li>
       })}</ol>
       {n > 0 && <ol className="bz-trail" aria-label={t('bz_prices')}>{said.map((b, i) => <li key={i} className={`bid ${b.who} ${agreed && i === n - 1 ? 'deal' : ''}`}>{agreed && i === n - 1 && <Check />}{t.rs(b.price)}</li>)}{live && !agreed && <li className="bid ghost"><i className="dots"><b /><b /><b /></i></li>}</ol>}
+    </div>
+  )
+}
+
+/** The two agents at the stall, with one line said by the worker's. A still picture for the top of a screen. */
+export function StallPicture({ say }: { say: string }) {
+  return (
+    <div className="bz bz-still" aria-hidden="true"><Stall />
+      <div className="bz-bot start yes"><div className="bz-body"><AgentFigure side="worker" mood="happy" /></div></div><div className="bz-bot end ask"><div className="bz-body"><AgentFigure side="customer" mood="talk" /></div></div>
+      <Counter full={.5} hot={false} /><b>{say}</b>
     </div>
   )
 }

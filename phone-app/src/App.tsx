@@ -17,7 +17,7 @@ function Shell({ role, framed, onLeave }: { role: Role; framed?: boolean; onLeav
   const st = usePhoneState()
   const inside = st.signedIn || !CONFIG.signIn
   return (
-    <div className={`device ${framed ? 'framed' : 'solo'}`}><div className={`phone ${role} lang-${st.lang}`} dir={st.lang === 'ur' ? 'rtl' : 'ltr'} lang={st.lang === 'ur' ? 'ur' : 'en'}>
+    <div className={`device ${framed ? 'framed' : 'solo'}`}><div className={`phone simple ${role} lang-${st.lang}`} dir={st.lang === 'ur' ? 'rtl' : 'ltr'} lang={st.lang === 'ur' ? 'ur' : 'en'}>
       <Chrome />
       <OfflineBar />
       <div className="stagein" key={inside ? st.stack.map(r => r.name + (r.id ?? '')).join('/') : 'in'}>{!inside ? <SignIn onLeave={onLeave} /> : role === 'worker' ? <WorkerApp /> : <CustomerApp />}</div>

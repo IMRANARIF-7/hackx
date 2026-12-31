@@ -1,5 +1,5 @@
-import { ArrowLeft, Bell, Calendar, Microphone, CaretRight, Check, Minus, Phone as PhoneIcon, Plus, SpeakerHigh, Star, Stop, WifiSlash, X, House, Briefcase, IdentificationCard, User } from './icons'
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { ArrowLeft, Calendar, CaretRight, Check, Minus, Phone as PhoneIcon, Plus, SpeakerHigh, Star, Stop, WifiSlash, X } from './icons'
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { workerById } from '../backend/mock'
 import type { FeedItem, Job, State, Trade } from '../backend/types'
 import { twinned, type Key, type T } from '../i18n'
@@ -68,26 +68,7 @@ export function Screen({ title, children, foot, onBack, tone = 'plain', tabs, re
       )}
       <div className="scroll">{home && <Cap />}{children}</div>
       {foot && <footer className="foot">{foot}</footer>}
-      {tabs && <Tabs />}
     </div>
-  )
-}
-
-function Tabs() {
-  const p = usePhone(); const s = useBackend(); const t = useT(); const { stack } = usePhoneState()
-  const cur = stack[stack.length - 1].name
-  const list = p.role === 'worker'
-    ? [['home', 'home', House], ['work', 'work', Briefcase], ['card', 'my_card', IdentificationCard], ['news', 'news', Bell]] as const
-    : [['home', 'home', House], ['jobs', 'work', Briefcase], ['me', 'me', User]] as const
-  return (
-    <nav className={p.role === 'worker' ? 'tabs mid' : 'tabs'}>
-      {list.map(([n, k, I], i) => (
-        <Fragment key={n}>
-          {p.role === 'worker' && i === 2 && <button type="button" className="navmic" onClick={() => { const o = myOffer(s); if (o) p.go('offer', o.id); else p.go('agent', 'mic') }}><i><Microphone weight="fill" /></i><span>{t('speak')}</span></button>}
-          <button type="button" aria-current={cur === n ? 'page' : undefined} onClick={() => p.tab(n)}><I weight={cur === n ? 'fill' : 'bold'} /><span>{t(k)}</span></button>
-        </Fragment>
-      ))}
-    </nav>
   )
 }
 
@@ -247,23 +228,6 @@ export function News({ items, all, even }: { items: FeedItem[]; all?: () => void
   )
 }
 
-/** The only news on the worker's home screen: the next confirmed job. Everything else is on the news page. */
-export function NextJob() {
-  const t = useT(); const s = useBackend(); const p = usePhone()
-  const next = s.jobs.filter(j => j.workerId === 'akram' && ['booked', 'working'].includes(j.phase)).sort((a, b) => a.at - b.at)[0]
-  if (!next) return null
-  const when = whenName(t, next.at, nowOf(s)); const who = t.pick(next.customer); const area = areaName(t, next.place)
-  return (
-    <section className="newsbox">
-      <button type="button" className="nextjob" onClick={() => p.tab('work')}>
-        <TradePic trade={next.trade} size={48} />
-        <span className="nj-text"><span className="nj-go"><Briefcase weight="bold" />{t('work')}<CaretRight className="flip" /></span><em><Check weight="bold" />{t('next_job')}</em><strong>{when}</strong></span>
-      </button>
-      <Say lines={[t('next_job'), when, t.rs(next.price), who, area]} />
-    </section>
-  )
-}
-
 /** Slides in when something happens while the person is on another screen; also fills the lock screen. */
 export function Alerts() {
   const p = usePhone(); const t = useT(); const s = useBackend(); const st = usePhoneState()
@@ -274,8 +238,8 @@ export function Alerts() {
     const e = feed[0]
     if (!e || e.id === last.current) { last.current = e?.id; return }
     last.current = e.id
-    if (p.role === 'worker' && e.kind === 'best_job') speak([{ text: t('best_job') }, { text: t('want_it') }], t.lang, Symbol()) // said aloud, even on a locked phone
     const here = st.stack[st.stack.length - 1]
+    if (p.role === 'worker' && e.kind === 'best_job') speak([{ text: t('best_job') }, { text: t('want_it') }], t.lang, Symbol()) // said aloud, even on a locked phone
     if (st.locked || (e.jobId && here.id === e.jobId) || (here.name === 'home' && (p.role === 'customer' || ['best_job', 'booked'].includes(e.kind))) || ['price_stopped', 'post_stopped'].includes(e.kind)) return
     set(e)
   }, [feed[0]?.id])
