@@ -2,7 +2,7 @@
 
 One ``Database`` object wraps a connection to a SQLite file (or ``:memory:``
 for tests). Tables follow the Inputs and Message format sections of
-CLAUDE.md. List-valued fields are stored as JSON text and decoded on read.
+docs/rules.md. List-valued fields are stored as JSON text and decoded on read.
 
 Usage::
 
@@ -405,7 +405,7 @@ class Database:
     # ----- agent_log -------------------------------------------------------
 
     def log_message(self, msg: dict[str, Any]) -> str:
-        """Save one agent message (CLAUDE.md message format); returns its id."""
+        """Save one agent message (format in docs/rules.md); returns its id."""
         if msg.get("type") not in MESSAGE_TYPES:
             raise ValueError(f"unknown message type {msg.get('type')!r}")
         row = {

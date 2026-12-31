@@ -1,4 +1,4 @@
-"""Build 12: expiry, standby fallback, cancel + auto replan, offline replay."""
+"""Expiry, standby fallback, cancel + auto replan, offline replay."""
 
 import time
 from pathlib import Path

@@ -1,6 +1,6 @@
 """Demo data for Poori Dihari.
 
-Loads the two scenarios from CLAUDE.md exactly as written, with approximate
+Loads the two scenarios from docs/rules.md exactly as written, with approximate
 real coordinates for the Lahore areas named. ``reset()`` clears every table
 and reloads everything, so the demo always starts from the same state.
 

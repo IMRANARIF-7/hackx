@@ -3,7 +3,7 @@
 Plain code, no AI. The referee uses ``fair_min`` to block any deal below the
 fair floor, and ``explain`` produces the breakdown shown to customers.
 
-Formula (see CLAUDE.md):
+Formula (see docs/rules.md):
     fair_min = round_up_to_10(BASE_RATE * max(hours, MIN_HOURS) * skill
                               * (1 + min(sum(hardship), HARDSHIP_CAP)))
                + allowances

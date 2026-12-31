@@ -4,7 +4,7 @@
 
 In Lahore, painters, plumbers and labourers wait at a chowk each morning, hoping someone picks them. Poori Dihari ("a full day's wage") gives each worker their own AI agent, and each customer one too. The two agents talk, agree a fair price and find the best match. People make the final decision.
 
-![The customer's and the worker's phone side by side](docs/screenshot.png)
+![The customer's and the worker's phone side by side](../docs/phone-app.png)
 
 ## What it does
 
@@ -50,12 +50,12 @@ No sign-in is needed. On a real phone the app fills the screen. On a computer it
 
 1. Open `#both`.
 2. On the customer's phone, tap **Photo lein**, choose a sample photo and tap through to send.
-3. On the worker's phone, tap **Sana** to watch the two agents talk.
+3. On the worker's phone, tap the agent bar to watch the agents talk.
 4. Accept the job on the worker's phone, then confirm it on the customer's.
 
 ## What is real and what is sample
 
-This repository is the frontend. The screens and the full flow work. The agents' conversation, photo reading, matching, prices, people and payments are **sample data and simple rules** in `src/backend/mock.ts`, until the backend is connected. See [BACKEND.md](BACKEND.md).
+This repository is the frontend. The screens and the full flow work. The agents' conversation, photo reading, matching, prices, people and payments are **sample data and simple rules** in `src/backend/mock.ts`, until the backend is connected. See [the backend guide](../docs/phone-app-backend.md).
 
 ## Project structure
 
@@ -67,17 +67,10 @@ This repository is the frontend. The screens and the full flow work. The agents'
 | `src/backend/mock.ts` | The sample backend, to be replaced |
 | `src/i18n.ts` | Every word, in all three languages |
 | `src/config.ts` | Settings, such as turning sign-in on |
-| `docs/index.html` | The finished app in one file |
 
-## Put it online with GitHub Pages
+## Put it online
 
-In the repository, go to **Settings → Pages → Deploy from a branch**, then choose `main` and `/docs`.
-
-After changing the code, update the live page and commit `docs/index.html`:
-
-```bash
-npm run pages
-```
+The live site, https://poori-dihari.vercel.app, is built from this folder every time `main` changes.
 
 ## Built with
 

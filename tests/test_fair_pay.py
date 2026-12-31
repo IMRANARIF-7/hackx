@@ -12,7 +12,7 @@ from backend.fair_pay import (
 )
 
 
-# --- the four check values from CLAUDE.md ---------------------------------
+# --- the four check values from docs/rules.md ---------------------------------
 
 
 def test_helper_two_and_half_hours() -> None:

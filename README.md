@@ -4,9 +4,9 @@
 
 HackX 2026, LUMS. Team Global Minima: Imran Arif, Fareesa Atif, Rehaab Raza, Ali Ibrahim.
 
-![The phone app: customer on the left, worker on the right](docs/phone-app.png)
+**[Try the live demo](https://poori-dihari.vercel.app/#both)** · [Slides](docs/slides.pdf) · [How it decides](docs/rules.md) · [Design](docs/design.md)
 
-Slides: [docs/slides.pdf](docs/slides.pdf)
+![The phone app: customer on the left, worker on the right](docs/phone-app.png)
 
 ## The problem
 
@@ -63,9 +63,9 @@ Open http://127.0.0.1:8000/app/#both for the customer's and the worker's phone s
 
 The people are samples. Payments, logins and ID checks are not connected. The six sample photos have a known answer; a photo from a real camera is read by AI.
 
-### The same app without a server
+### 2. The same app without a server
 
-`index.html` (and `frontend/index.html`) opens straight in Chrome and shows the full design in Urdu, Roman Urdu and English. **In this version the agents' replies are scripted.** `uvicorn backend.main:app` also serves it at http://127.0.0.1:8000
+Open the [live demo](https://poori-dihari.vercel.app/#both), or open `frontend/index.html` straight in Chrome. It shows the full design in Urdu, Roman Urdu and English. **In this version the agents' replies are scripted.** `uvicorn backend.main:app` also serves it at http://127.0.0.1:8000
 
 ### 3. The live agent screen
 
@@ -96,7 +96,7 @@ The fair minimum uses Punjab's minimum wage (Rs 40,000 a month, about Rs 192 an 
 - There is no login, so the demo lets you switch between people. Real use needs accounts and secure access.
 - Distances are straight lines between areas, not road routes.
 - In the connected phone app, one customer (Sana) and one worker (Akram) have phones. Everyone else is played by the server.
-- Conditions a worker gives in his own words are checked by AI, so they need a key. The eight ready ones are checked by code.
+- Conditions a worker gives in his own words are checked by AI, so they need a key. The four picture questions are checked by code.
 - On the live screen, Urdu covers only the worker's labels.
 - No payments are handled.
 
@@ -187,7 +187,7 @@ Open the `https://...` address it prints. On a shared Wi-Fi you can instead run 
 - `phone-app/` the phone app's source (React). `npm run build` makes the scripted version, `npm run connected` makes `frontend/connected.html`
 - `frontend/` the built phone app: `connected.html` (real agents) and `index.html` (scripted)
 - `web/` the live agent screen (HTML, CSS and JavaScript, no build step)
-- `docs/` slides and screenshots
+- `docs/` slides, screenshots, the rules, the design and the phone app's backend guide
 - `backend/` API (`main.py`), the phone app's connection (`phone_app.py`), database (`db.py`), seed data, fair-pay rules, matching, deals, notifications
 - `agents/` Claude wrapper (`llm.py`), worker agent, customer agent, referee, negotiation engine
 - `vision/` photo-to-job scoping
